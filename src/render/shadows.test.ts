@@ -116,4 +116,38 @@ describe('the shadow cascades', () => {
     // The maps did follow the camera; they were not simply standing still.
     expect(moved).toBeGreaterThan(0);
   });
+
+  it('moves its grid by a small part of a texel when the light turns a little, wherever in the world the camera stands', () => {
+    // What the sun turns in one step of the game's clock: a fortieth of a degree, about an axis square to it.
+    const turn = rad(0.025);
+    const [lx, ly, lz] = LIGHT;
+    const an = Math.hypot(lz, lx);
+    const axis: [number, number, number] = [lz / an, 0, -lx / an];
+    const cross: [number, number, number] = [axis[1] * lz - axis[2] * ly, axis[2] * lx - axis[0] * lz, axis[0] * ly - axis[1] * lx];
+    const turned: [number, number, number] = [
+      lx * Math.cos(turn) + cross[0] * Math.sin(turn),
+      ly * Math.cos(turn) + cross[1] * Math.sin(turn),
+      lz * Math.cos(turn) + cross[2] * Math.sin(turn),
+    ];
+    expect(Math.hypot(...turned)).toBeCloseTo(1, 9);
+    // The grid used to be measured from the world's origin. Hundreds of metres from it, this turn swung
+    // the grid through a random part of a texel, so each time the sun moved every shadow edge jumped.
+    for (const [x, z] of [[40.3, 61.7], [532.3, 561.7], [741.9, 23.1], [9.4, 760.2]] as const) {
+      const s = cascades();
+      const cam = camera(72, x, 49.6, z);
+      s.update(cam, ...LIGHT, true);
+      // A point beside the middle of each cascade, which lies on the view axis at the far end of its slice.
+      const points = Array.from({ length: CASCADES }, (_, i): [number, number, number] => {
+        const d = s.splits[i]!;
+        return [cam.x + cam.fx * d + 1.3, cam.y + cam.fy * d + 0.4, cam.z + cam.fz * d - 0.9];
+      });
+      const before = points.map((p, i) => texelOf(s, i, p));
+      s.update(cam, ...turned, true);
+      for (let i = 0; i < CASCADES; i++) {
+        const [tx, ty] = texelOf(s, i, points[i]!);
+        const slip = Math.hypot(tx - before[i]![0], ty - before[i]![1]);
+        expect(slip, `cascade ${i} with the camera at ${x}, ${z}`).toBeLessThan(0.1);
+      }
+    }
+  });
 });

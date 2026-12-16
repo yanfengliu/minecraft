@@ -1,7 +1,8 @@
 // Cascaded shadow maps for the key light. Four slices of the view frustum each
 // get an orthographic depth map fitted to a bounding sphere of the slice (so
 // the map's scale never changes as the camera turns) and snapped to its own
-// texel grid (so shadows do not shimmer as the camera moves). The spheres are
+// texel grid (so shadows do not shimmer as the camera moves), a grid measured
+// from a point near the cascade (so they do not jump as the sun moves). The spheres are
 // sized for the widest field of view the camera uses, not the one it has at
 // the moment (so the scale does not change either while the view widens for a
 // sprint). Far cascades are refreshed less often than near ones.
@@ -39,6 +40,8 @@ export class ShadowCascades {
   private frame = 0;
   /** Tangent of half the vertical field of view the cascades are sized for. */
   private fitTan: number;
+  /** For each cascade, the world point its texel grid is measured from. Not a number until the cascade is first fitted. */
+  private readonly anchors = new Float64Array(CASCADES * 3).fill(NaN);
 
   /** `widestFov` is the widest vertical field of view the camera is expected to use, in radians. */
   constructor(gl: GL, res: number, far: number, widestFov: number) {
@@ -113,10 +116,24 @@ export class ShadowCascades {
       const uy = rz * -lx - rx * -lz;
       const uz = rx * -ly - ry * -lx;
 
-      // Snap the centre to the cascade's texel grid in the light's plane.
+      // Snap the centre to the cascade's texel grid in the light's plane. The grid is measured from a
+      // point near the cascade, not from the world's origin. Measured from the origin, a turn of the
+      // light far too small to see swung the grid, hundreds of metres out, through a large part of a
+      // texel: each time the sun moved every map was drawn on a new grid and every shadow edge jumped.
+      // Measured from close by, the same turn moves the grid a few hundredths of a texel. The point is
+      // kept until the cascade has moved a radius away from it, because moving it shifts the grid too.
       const texel = (radius * 2) / this.res;
-      const sx = rx * cx + ry * cy + rz * cz;
-      const sy = ux * cx + uy * cy + uz * cz;
+      const a = i * 3;
+      let ax = this.anchors[a] as number;
+      let ay = this.anchors[a + 1] as number;
+      let az = this.anchors[a + 2] as number;
+      if (!(Math.hypot(cx - ax, cy - ay, cz - az) <= radius)) {
+        ax = this.anchors[a] = cx;
+        ay = this.anchors[a + 1] = cy;
+        az = this.anchors[a + 2] = cz;
+      }
+      const sx = rx * (cx - ax) + ry * (cy - ay) + rz * (cz - az);
+      const sy = ux * (cx - ax) + uy * (cy - ay) + uz * (cz - az);
       const dx = Math.round(sx / texel) * texel - sx;
       const dy = Math.round(sy / texel) * texel - sy;
       cx += rx * dx + ux * dy;

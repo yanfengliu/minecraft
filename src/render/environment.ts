@@ -78,11 +78,18 @@ export class Environment {
    * `eyeSky` and `eyeBlock` are the voxel light levels (0..1) where the camera
    * is, which stand in for the eye adapting to a cave or to firelight.
    */
-  update(clock: Clock, weather: WeatherView, eyeSky: number, eyeBlock: number, dt: number): void {
+  update(clock: Clock, weather: WeatherView, eyeSky: number, eyeBlock: number, dt: number, ahead = 0): void {
+    // Where the sun and the moon stand by the clock. The clock moves in steps, and the air's integrals
+    // and every strength and colour below are worked out for these, once a step.
     const sun = sunDirection(clock);
     const moon = moonDirection(clock);
-    this.sunDir = sun;
-    this.moonDir = moon;
+    // And where they stand at this frame, `ahead` simulated seconds past the clock's last step: what is
+    // drawn in the sky and what casts the shadows. Lit from the stepped directions, every shadow map
+    // was redrawn for a new light ten times a second, and every shadow edge twitched at that rate.
+    const sunNow = ahead > 0 ? sunDirection(clock, ahead) : sun;
+    const moonNow = ahead > 0 ? moonDirection(clock, ahead) : moon;
+    this.sunDir = sunNow;
+    this.moonDir = moonNow;
     const cover = weather.cloudCover;
     // Cloud dims direct light much more than it dims the sky as a whole. Most of that is done per pixel
     // by the cloud shadows themselves; this is the part thin high cloud takes everywhere.
@@ -107,7 +114,8 @@ export class Environment {
     const above = (useSun ? SUN_INTENSITY * sunUp : this.moonIntensity * moonUp) * directThrough;
     // In its last moments on the horizon a light is dimmer than clear air alone makes it: the haze lies thickest there.
     const strength = above * fogThrough * Math.pow(smoothstep(-0.02, 0.06, body.y), 0.7);
-    this.keyDir = body.y > 0.02 ? body : normalizeUp(body);
+    const bodyNow = useSun ? sunNow : moonNow;
+    this.keyDir = bodyNow.y > 0.02 ? bodyNow : normalizeUp(bodyNow);
     // Extinction alone leaves a setting sun pure red. What reaches the ground is orange, because the
     // bright sky round the sun lights it too; keep at least that much green and blue.
     const kr = (strength * T.x) / Math.PI;

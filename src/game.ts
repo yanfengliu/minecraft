@@ -469,7 +469,8 @@ export class Game {
     const cam = this.camera;
     const w = this.weather;
     const light = this.world.getLight(Math.floor(cam.x), Math.floor(cam.y), Math.floor(cam.z));
-    this.env.update(this.clock, w, (light >> 4) / 15, (light & 15) / 15, dt);
+    // The part of a clock step this frame has got to: the sky and the shadows are drawn for that moment.
+    this.env.update(this.clock, w, (light >> 4) / 15, (light & 15) / 15, dt, this.simDebt);
 
     const ents = this.renderer.entities;
     ents.begin();

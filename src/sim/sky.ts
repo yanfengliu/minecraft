@@ -4,7 +4,7 @@
 // Headless and deterministic.
 
 import { DEG, TAU, clamp, smoothstep, type Vec3 } from '../core/math';
-import type { Clock } from './clock';
+import { Clock } from './clock';
 
 export const LATITUDE = 48 * DEG;
 const AXIAL_TILT = 23.44 * DEG;
@@ -28,10 +28,25 @@ export function sunDeclination(clock: Clock): number {
   return AXIAL_TILT * Math.sin(TAU * clock.yearProgress);
 }
 
-/** Unit vector pointing from the ground toward the sun. Below the horizon when y < 0. */
-export function sunDirection(clock: Clock): Vec3 {
-  const hourAngle = ((clock.hour - 12) / 24) * TAU;
-  return celestial(hourAngle, sunDeclination(clock));
+/** The clock itself, or a scratch clock set `ahead` simulated seconds on from it. */
+const MOMENT = new Clock();
+function at(clock: Clock, ahead: number): Clock {
+  if (ahead === 0) return clock;
+  MOMENT.time = clock.time + ahead;
+  return MOMENT;
+}
+
+/**
+ * Unit vector pointing from the ground toward the sun. Below the horizon when y < 0.
+ *
+ * The clock moves in steps; `ahead` is how many simulated seconds past its last step the moment asked
+ * about lies. The simulations leave it out. The renderer passes it, so that what it draws turns a
+ * little every frame and not in ten jumps a second, each of which redrew every shadow at once.
+ */
+export function sunDirection(clock: Clock, ahead = 0): Vec3 {
+  const c = at(clock, ahead);
+  const hourAngle = ((c.hour - 12) / 24) * TAU;
+  return celestial(hourAngle, sunDeclination(c));
 }
 
 /** Moon phase in [0, 1): 0 is full, 0.5 is new. */
@@ -45,10 +60,13 @@ export function moonIllumination(clock: Clock): number {
   return 0.5 + 0.5 * Math.cos(TAU * moonPhase(clock));
 }
 
-export function moonDirection(clock: Clock): Vec3 {
+/** Unit vector toward the moon. `ahead` as for the sun. */
+export function moonDirection(clock: Clock, ahead = 0): Vec3 {
+  const c = at(clock, ahead);
   // A full moon stands opposite the sun; the moon slips a full turn behind it over one phase cycle.
-  const hourAngle = ((clock.hour - 12) / 24) * TAU + Math.PI - TAU * moonPhase(clock);
-  return celestial(hourAngle, -sunDeclination(clock) * 0.8 + 5 * DEG * Math.sin(TAU * moonPhase(clock) * 2));
+  const phase = moonPhase(c);
+  const hourAngle = ((c.hour - 12) / 24) * TAU + Math.PI - TAU * phase;
+  return celestial(hourAngle, -sunDeclination(c) * 0.8 + 5 * DEG * Math.sin(TAU * phase * 2));
 }
 
 /** 0 at night, 1 in full day, with a smooth dawn and dusk. */

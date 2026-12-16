@@ -24,10 +24,13 @@ declare global {
         fps: number;
         paused: boolean;
         stop(): void;
+        /** Run the game for so many seconds, a frame every sixtieth. */
+        advance(seconds: number, rate?: number): void;
+        env: { keyDir: { x: number; y: number; z: number } };
         showLineUp(anim?: string): void;
         lineUp: unknown[];
         world: { get(x: number, y: number, z: number): number; set(x: number, y: number, z: number, state: number): boolean };
-        renderer: { settings: { ssao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean }; entities: { count: number } };
+        renderer: { gl: WebGL2RenderingContext; settings: { ssao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean }; entities: { count: number } };
         focusPrompt(): string;
         life: {
           village: {

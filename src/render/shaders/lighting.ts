@@ -19,7 +19,10 @@ float shadowTap(int c, vec3 world, vec3 n, float ndl, float spin) {
   vec3 p = world + n * texel * (1.2 + 2.2 * (1.0 - ndl));
   vec3 q = (uShadowMat[c] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
   if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0 || q.z >= 1.0) return 1.0;
-  float radius = clamp(0.07 / texel, 1.1, 5.0) / uShadowRes;
+  // Seven centimetres of soft edge, and never less than the map can stand. A far cascade's texels are
+  // a third of a metre: narrower than about two and a half of them, the filter passes on every change
+  // in how a roof's steps or a field's furrows happen to fall on the grid, and they flicker as the sun moves.
+  float radius = clamp(0.07 / texel, clamp(texel * 8.0, 1.1, 2.6), 5.0) / uShadowRes;
   float sum = 0.0;
   for (int i = 0; i < 12; i++) {
     float r = sqrt((float(i) + 0.5) / 12.0);

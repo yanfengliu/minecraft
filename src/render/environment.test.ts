@@ -39,6 +39,33 @@ describe('the environment', () => {
     expect(fresh.ambientSky[2]).toBeGreaterThan(0.1);
   });
 
+  it('turns the key light a little every frame, between two steps of the clock, and integrates no more for it', () => {
+    // The clock steps ten times a second. Lit from where the sun stood at the last step, every shadow
+    // map was redrawn for a new light at each step and stood still between: shadows twitched at that rate.
+    const clock = new Clock(10);
+    const env = new Environment();
+    env.update(clock, FAIR, 1, 0, 1 / 60, 0);
+    const at = (ahead: number): [number, number, number] => {
+      env.update(clock, FAIR, 1, 0, 1 / 60, ahead);
+      return [env.keyDir.x, env.keyDir.y, env.keyDir.z];
+    };
+    const turn = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const start = at(0);
+    const frames = [1, 2, 3, 4, 5].map((n) => at((n * SIM_DT) / 6));
+    const sixth = turn(start, frames[0]!);
+    expect(sixth).toBeGreaterThan(0);
+    // Even turns, frame after frame, each a sixth of what one step of the clock turns it.
+    for (let n = 1; n < frames.length; n++) expect(turn(frames[n - 1]!, frames[n]!) / sixth).toBeCloseTo(1, 3);
+    expect(env.skyIntegrations).toBe(2);
+    // The step itself, when it comes, carries straight on from where the frames had got to.
+    clock.advance(SIM_DT);
+    const stepped = at(0);
+    expect(turn(frames[4]!, stepped) / sixth).toBeCloseTo(1, 3);
+    expect(env.skyIntegrations).toBe(4);
+    // The sun drawn in the sky is the same one.
+    expect([env.sunDir.x, env.sunDir.y, env.sunDir.z]).toEqual(stepped);
+  });
+
   it('follows the sun through a day without holding on to a stale sky', () => {
     const clock = new Clock(4);
     const env = new Environment();
