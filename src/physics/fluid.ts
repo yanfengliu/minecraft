@@ -22,7 +22,7 @@ import { hash3i } from '../core/rng';
 import { B, REPLACEABLE, SOLID, WATER_LEVEL, WATER_SOURCE } from '../world/blocks';
 import type { World } from '../world/world';
 import { CellCounts, CellSet } from './cellset';
-import { Displacement } from './displace';
+import { type DisplacedWatch, Displacement } from './displace';
 import { DX, DZ, FALL, PressureSearch, share, stays, waterFlow } from './leveling';
 import type { EmitEvent } from './types';
 
@@ -54,6 +54,11 @@ export interface FluidOptions {
   searchCells?: number;
   /** Such searches allowed per tick; cells that miss out try again next tick. */
   searchesPerTick?: number;
+  /** Full cells the searches for displaced water may pass through between ticks, and on each tick, before the rest waits (see displace.ts). */
+  displaceAtOnce?: number;
+  displacePerTick?: number;
+  /** For tests: told before and after each parcel of displaced water is placed. */
+  watchDisplaced?: DisplacedWatch;
 }
 
 /** Offsets of the four sideways neighbours inside a section array, whose index is (ly << 10) | (lz << 5) | lx. */
@@ -112,7 +117,7 @@ export class Fluid {
     this.next = new CellSet(world);
     this.received = new CellCounts(world);
     this.pressure = new PressureSearch(world, Math.max(4, opts.searchCells ?? 192));
-    this.displaced = new Displacement(world, (x, y, z, units) => this.put(x, y, z, units));
+    this.displaced = new Displacement(world, (x, y, z, units) => this.put(x, y, z, units), opts.displaceAtOnce, opts.displacePerTick, opts.watchDisplaced ?? null);
     this.seed = opts.seed ?? 0;
     this.sourceRate = Math.max(1, Math.min(16, opts.sourceRate ?? 4));
     this.evaporateTicks = Math.max(1, opts.evaporateTicks ?? 90);
@@ -171,7 +176,6 @@ export class Fluid {
   edited(x: number, y: number, z: number, old: number, state: number): void {
     const had = SOURCE[old] ? 0 : (LEVEL[old] as number);
     const has = SOURCE[state] ? 0 : (LEVEL[state] as number);
-    this.displaced.changed(x, y, z);
     if (has > had) this.poured += has - had;
     else if (had > has) {
       if (SOURCE[state]) this.absorbed += had;
@@ -263,7 +267,6 @@ export class Fluid {
     if (old !== AIR && LEVEL[old] === 0) this.emit({ type: 'burst', x: x + 0.5, y: y + 0.5, z: z + 0.5, state: old });
     // A film that gains or loses water is no longer waiting to dry.
     if (old === WATER && this.films.size > 0) this.films.delete((y * this.world.sz + z) * this.world.sx + x);
-    this.displaced.changed(x, y, z);
     this.world.set(x, y, z, level <= 0 ? AIR : WATER + level - 1);
     this.next.addAround(x, y, z);
   }
@@ -392,7 +395,6 @@ export class Fluid {
         if (ns >= RIVER && ns < RIVER + 8) heal = ns;
       }
       this.absorbed += 16;
-      this.displaced.changed(x, y, z);
       w.set(x, y, z, heal);
       this.next.addAround(x, y, z);
       this.wakeAbove(x, y, z);

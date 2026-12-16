@@ -1,18 +1,43 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { B, WATER_LEVEL, waterState } from '../world/blocks';
 import { type World, createFlatWorld } from '../world/world';
 import { DISPLACE_AT_ONCE, DISPLACE_PER_TICK } from './displace';
-import type { Fluid } from './fluid';
+import { RuleWatch } from './displace.oracle';
+import type { Fluid, FluidOptions } from './fluid';
 import { GROUND, basin, columnUnits, fill, fillRaw, layerUnits, settle, setup, totalUnits } from './testkit';
+import type { PhysicsEvent } from './types';
 
-// Water that loses its cell to something put there. Every unit of it goes
-// somewhere it could have gone, or is counted, and it stays in the body it
-// stood in for as long as that body has room.
+// Water that loses its cell to something put there. Each test here is a shape
+// of pool that some version of the search got wrong; the rule itself, and
+// every placement's obedience to it, is checked by the oracle that watches
+// every fluid these tests make. displace.fuzz.test.ts does the same on random
+// worlds.
+
+const rules: RuleWatch[] = [];
+
+/** A fluid wired as the facade wires it, with every placement of displaced water held to the rule. */
+function watched(world: World, opts: FluidOptions = {}): { fluid: Fluid; events: PhysicsEvent[] } {
+  const rule = new RuleWatch(world);
+  const made = setup(world, { ...opts, watchDisplaced: rule.watch });
+  rule.attach(made.fluid);
+  rules.push(rule);
+  return made;
+}
+
+/** The roofed tank several tests use: a pool 72 cells square let into the ground, 5,184 cells of full water, under a stone roof. */
+function tank(world: World): void {
+  fillRaw(world, 20, GROUND, 20, 91, GROUND, 91, waterState(16));
+  fillRaw(world, 20, GROUND + 1, 20, 91, GROUND + 1, 91, B.stone);
+}
 
 describe('displaced water', () => {
+  afterEach(() => {
+    for (const rule of rules.splice(0)) expect(rule.faults).toEqual([]);
+  });
+
   it('finds room across a full pool, round a ledge and far up a shaft', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A full pool 3 x 3 and two deep, with one block of ceiling over its middle column and open sky over the rest.
     basin(world, 20, 20, 22, 22, 3);
     fill(world, 20, GROUND + 1, 20, 22, GROUND + 2, 22, waterState(16));
@@ -44,7 +69,7 @@ describe('displaced water', () => {
 
   it('raises a deep pool from a block set at its bottom', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A full pool nine by nine and twelve deep, open above: 972 cells, and the surface eleven cells above
     // a block set in the middle of its floor. A search that spread evenly gave up long before the top.
     basin(world, 20, 20, 28, 28, 13);
@@ -65,9 +90,10 @@ describe('displaced water', () => {
 
   it('keeps the water in a pool that has room, rather than lifting it onto the block', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A trough three cells long and one deep, not quite full. A block set in one end pushes its water along
-    // the trough, where there is room for it. It is not lifted onto the block, from where it ran off over the rim.
+    // the trough, where there is room for it: into the next cell, and when that is full on into the one beyond.
+    // It is not lifted onto the block, from where it ran off over the rim.
     basin(world, 40, 40, 42, 40, 1);
     world.set(40, GROUND + 1, 40, waterState(11));
     world.set(41, GROUND + 1, 40, waterState(11));
@@ -86,9 +112,9 @@ describe('displaced water', () => {
     expect(WATER_LEVEL[world.get(40, GROUND + 2, 40)]).toBe(0);
   });
 
-  it('finds the one way out at the far end of a long flooded passage, over as many ticks as it takes', () => {
+  it('finds the one way out at the far end of a long flooded passage', () => {
     const world = createFlatWorld(128, 128, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A flooded passage one cell wide and deep under a stone roof, folded back and forth fifty times: 5,050
     // full cells in single file, and the only place the water can rise is past the last of them. Whatever
     // order a search takes them in, one that stops at four thousand cells never gets there.
@@ -107,22 +133,16 @@ describe('displaced water', () => {
     const pool = totalUnits(world);
     expect(pool).toBe(5050 * 16);
     world.set(10, GROUND + 1, 10, B.stone);
-    expect(fluid.lost).toBe(0);
-    // Too far to find in the call itself: the water is neither in the world nor lost, and the books say so.
-    expect(fluid.pending).toBe(16);
-    expect(totalUnits(world) + fluid.pending).toBe(pool);
-    expect(fluid.activeCount).toBeGreaterThan(0);
-    const ticks = settle(fluid, 400);
-    expect(ticks).toBeGreaterThan(0);
-    expect(fluid.pending).toBe(0);
-    expect(fluid.lost).toBe(0);
+    // Found in the call that set the block, however far: a search once begun is finished.
+    expect(fluid.lost + fluid.pending).toBe(0);
     expect(totalUnits(world)).toBe(pool);
     expect(WATER_LEVEL[world.get(10, GROUND + 2, 109)]).toBe(16);
+    expect(fluid.searched).toBe(5049);
   });
 
   it('finds the one opening in the roof over a wide, deep pool', () => {
     const world = createFlatWorld(128, 128, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // Ninety-six cells square and eight deep under a roof, 73,728 cells of full water, with one cell of the
     // roof open in the corner farthest from the block.
     basin(world, 16, 16, 111, 111, 9);
@@ -131,27 +151,16 @@ describe('displaced water', () => {
     world.setRaw(111, GROUND + 9, 111, B.air);
     const pool = 96 * 96 * 8 * 16;
     world.set(16, GROUND + 1, 16, B.stone);
-    expect(fluid.pending).toBe(16);
-    let most = 0;
-    let ticks = 0;
-    for (; fluid.pending > 0 && ticks < 100; ticks++) {
-      const before = fluid.searched;
-      fluid.tick();
-      most = Math.max(most, fluid.searched - before);
-    }
-    expect(fluid.pending).toBe(0);
-    expect(fluid.lost).toBe(0);
+    expect(fluid.lost + fluid.pending).toBe(0);
     expect(WATER_LEVEL[world.get(111, GROUND + 9, 111)]).toBe(16);
     expect(totalUnits(world)).toBe(pool);
-    // The whole pool was looked through, a tick's worth at a time.
-    expect(fluid.searched).toBeGreaterThanOrEqual(96 * 96 * 8 - 1);
-    expect(most).toBeLessThanOrEqual(DISPLACE_PER_TICK);
-    console.log(`displaced water: a way out ${fluid.searched} full cells away was found in ${ticks} ticks`);
+    // The whole pool was looked through to find it.
+    expect(fluid.searched).toBe(96 * 96 * 8 - 1);
   });
 
   it('gives the water to room at the far side of a brim-full pool before it lets the pool overflow', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // Twenty by twenty and one deep, full to the brim but for the far corner, where sixteen cells are each a
     // unit short: exactly the room a block's worth of water needs, 30 cells and more from where it is set.
     basin(world, 20, 20, 39, 39, 1);
@@ -165,36 +174,37 @@ describe('displaced water', () => {
     const pool = 384 * 16 + 16 * 15;
     expect(inside()).toBe(pool);
     world.set(20, GROUND + 1, 20, B.stone);
+    // All of it still in the pool, and at once: none was set on top of the water to run off over the rim.
+    expect(inside()).toBe(pool);
     settle(fluid, 400);
-    // All of it still in the pool: none was set on top of the water to run off over the rim.
     expect(inside()).toBe(pool);
     expect(totalUnits(world)).toBe(pool);
-    expect(fluid.lost).toBe(0);
-    expect(fluid.pending).toBe(0);
+    expect(fluid.lost + fluid.pending).toBe(0);
   });
 
   it('takes the nearest room first', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
-    // A pool forty cells square let into the ground and full to the brim, but for two cells three steps
-    // from the middle that are each half full.
+    const { fluid } = watched(world);
+    // A pool forty cells square let into the ground and full to the brim, but for four cells that are each
+    // half full: two three steps from the middle, and two in far corners.
     fillRaw(world, 12, GROUND, 12, 51, GROUND, 51, waterState(16));
     world.setRaw(35, GROUND, 32, waterState(8));
     world.setRaw(32, GROUND, 35, waterState(8));
+    world.setRaw(12, GROUND, 12, waterState(8));
+    world.setRaw(51, GROUND, 51, waterState(8));
     const pool = totalUnits(world);
     world.set(32, GROUND, 32, B.stone);
     expect(fluid.pending + fluid.lost).toBe(0);
     expect(totalUnits(world)).toBe(pool);
     expect(WATER_LEVEL[world.get(35, GROUND, 32)]).toBe(16);
     expect(WATER_LEVEL[world.get(32, GROUND, 35)]).toBe(16);
-    // Found by going outward from the block: through the two dozen cells within three steps of it, not
-    // the sixteen hundred of the pool.
-    expect(fluid.searched).toBeLessThan(40);
+    expect(WATER_LEVEL[world.get(12, GROUND, 12)]).toBe(8);
+    expect(WATER_LEVEL[world.get(51, GROUND, 51)]).toBe(8);
   });
 
   it('lets water displaced from a fall go on down, not up the fall', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A full column of water twenty high with a part-full cell on top, and beside it, half way up and over
     // open air, a cell holding one unit. Nothing is ticked: this is where the unit is put, not where it runs.
     const top = GROUND + 21;
@@ -207,17 +217,92 @@ describe('displaced water', () => {
     expect(fluid.lost + fluid.pending).toBe(0);
   });
 
-  it('looks again when a pool gets room behind the search, rather than letting it overflow', () => {
+  it('sends water down past a full cell that is itself falling, not up a column beside it', () => {
+    const world = createFlatWorld(64, 64, GROUND);
+    const { fluid } = watched(world);
+    // One unit of water with a full cell under it and air under that; beside it a full column with a
+    // part-full cell eleven cells up; stone on its other three sides.
+    const y = GROUND + 10;
+    world.setRaw(30, y, 30, waterState(1));
+    world.setRaw(30, y - 1, 30, waterState(16));
+    for (let h = y - 8; h <= y + 10; h++) world.setRaw(31, h, 30, waterState(16));
+    world.setRaw(31, y + 11, 30, waterState(5));
+    world.setRaw(29, y, 30, B.stone);
+    world.setRaw(30, y, 29, B.stone);
+    world.setRaw(30, y, 31, B.stone);
+    const above = (): number => {
+      let units = 0;
+      for (let h = y; h < world.sy; h++) units += layerUnits(world, h);
+      return units;
+    };
+    const before = above();
+    const all = totalUnits(world);
+    world.set(30, y, 30, B.stone);
+    expect(fluid.lost + fluid.pending).toBe(0);
+    expect(totalUnits(world)).toBe(all);
+    expect(WATER_LEVEL[world.get(31, y + 11, 30)]).toBe(5);
+    // The unit left the block's level and everything above it: it went down.
+    expect(above()).toBe(before - 1);
+  });
+
+  it('does not lose water when the way out nearest it has been filled by other displaced water', () => {
     const world = createFlatWorld(128, 128, GROUND);
-    const { fluid } = setup(world);
-    // A pool seventy-two cells square let into the ground, full to the brim and level with the grass:
-    // 5,184 cells, too many to look through in the call that sets a block in its corner.
+    const { fluid } = watched(world);
+    // The roofed tank with two cells of the roof open, and a cell of water standing over one of them.
+    tank(world);
+    world.setRaw(24, GROUND + 1, 24, B.air);
+    world.setRaw(89, GROUND + 1, 89, B.air);
+    world.setRaw(24, GROUND + 2, 24, waterState(16));
+    const all = totalUnits(world);
+    expect(all).toBe(5184 * 16 + 16);
+    world.set(20, GROUND, 20, B.stone);
+    world.set(24, GROUND + 2, 24, B.stone);
+    for (let i = 0; fluid.pending > 0 && i < 60; i++) fluid.tick();
+    expect(fluid.pending).toBe(0);
+    expect(fluid.lost).toBe(0);
+    expect(totalUnits(world)).toBe(all);
+    // One block's worth in each opening, whichever went where.
+    expect(WATER_LEVEL[world.get(24, GROUND + 1, 24)]).toBe(16);
+    expect(WATER_LEVEL[world.get(89, GROUND + 1, 89)]).toBe(16);
+  });
+
+  it('does not lose water that was waiting when a way out opened beside it', () => {
+    const world = createFlatWorld(128, 128, GROUND);
+    const { fluid } = watched(world);
+    // The roofed tank with one opening, and far from it a single cell of water shut in the ground under a stone.
+    tank(world);
+    world.setRaw(89, GROUND + 1, 89, B.air);
+    world.setRaw(100, GROUND, 100, waterState(16));
+    world.setRaw(100, GROUND + 1, 100, B.stone);
+    const all = totalUnits(world);
+    // A block in the tank, whose search uses up the allowance, and at once another in the lone cell.
+    world.set(20, GROUND, 20, B.stone);
+    world.set(100, GROUND, 100, B.stone);
+    // Whatever had nowhere to go when it was looked for is rightly lost. What is still waiting is not:
+    const lost = fluid.lost;
+    const waiting = fluid.pending;
+    world.set(101, GROUND, 100, B.air);
+    for (let i = 0; fluid.pending > 0 && i < 60; i++) fluid.tick();
+    expect(fluid.pending).toBe(0);
+    expect(fluid.lost).toBe(lost);
+    expect(totalUnits(world) + fluid.lost).toBe(all);
+    // This test is about water that waits: if none did, it has shown nothing.
+    expect(waiting).toBeGreaterThanOrEqual(16);
+    expect(WATER_LEVEL[world.get(101, GROUND, 100)]).toBe(16);
+    expect(WATER_LEVEL[world.get(89, GROUND + 1, 89)]).toBe(16);
+  });
+
+  it('places water that has waited in the world as it is by then: in the pool, if the pool has gained room', () => {
+    const world = createFlatWorld(128, 128, GROUND);
+    // Nothing is placed in the call: every parcel waits for a tick, as it does in play once the allowance is spent.
+    const { fluid } = watched(world, { displaceAtOnce: 0 });
+    // A pool seventy-two cells square let into the ground, full to the brim and level with the grass.
     fillRaw(world, 20, GROUND, 20, 91, GROUND, 91, waterState(16));
     const pool = totalUnits(world);
     world.set(20, GROUND, 20, B.stone);
     expect(fluid.pending).toBe(16);
-    // While the search is out across the pool, a hole is dug in the floor near where it began. The water
-    // over the hole falls in, and the pool has exactly the room it lacked, in a part already looked at.
+    // Before its turn comes a hole is dug in the floor. The water over the hole falls in, and the pool has
+    // exactly the room it lacked. Placed when the block was set, this water would have gone on top.
     world.set(23, GROUND - 1, 22, B.air);
     let over = 0;
     const tick = (): void => {
@@ -233,66 +318,63 @@ describe('displaced water', () => {
     expect(over).toBe(0);
   });
 
-  it('does not call water lost while the walls round it are being changed, and does once they are still', () => {
-    // The same pool under a stone roof, shut in on every side, with a block set in its corner.
-    const tank = (): { world: World; fluid: Fluid } => {
-      const world = createFlatWorld(128, 128, GROUND);
-      const { fluid } = setup(world);
-      fillRaw(world, 20, GROUND, 20, 91, GROUND, 91, waterState(16));
-      fillRaw(world, 20, GROUND + 1, 20, 91, GROUND + 1, 91, B.stone);
-      world.set(20, GROUND, 20, B.stone);
-      expect(fluid.pending).toBe(16);
-      return { world, fluid };
-    };
-    // Somebody rebuilding the roof over a part the search has been through, a block every tick. The tank
-    // stays shut, but no search gets to the end of it without something it looked at having changed.
-    const rebuild = (world: World, fluid: Fluid): void => {
-      for (let i = 0; i < 14; i++) {
-        world.set(24, GROUND + 1, 22, i % 2 === 0 ? B.oak_planks : B.stone);
-        fluid.tick();
-        expect(fluid.lost).toBe(0);
-        expect(fluid.pending).toBe(16);
-      }
-      expect(world.get(24, GROUND + 1, 22)).toBe(B.stone);
-    };
+  it('decides what is lost on the world as it is when the water is placed, not before and not after', () => {
+    // Shut in when its turn comes: lost, and counted.
+    const shut = createFlatWorld(128, 128, GROUND);
+    const a = watched(shut, { displaceAtOnce: 0 });
+    tank(shut);
+    const held = totalUnits(shut);
+    shut.set(20, GROUND, 20, B.stone);
+    expect(a.fluid.pending).toBe(16);
+    expect(a.fluid.lost).toBe(0);
+    a.fluid.tick();
+    expect(a.fluid.pending).toBe(0);
+    expect(a.fluid.lost).toBe(16);
+    expect(totalUnits(shut)).toBe(held - 16);
+    expect(a.fluid.activeCount).toBe(0);
 
-    // Left alone after that, a search runs with nothing changing under it, finds the tank shut, and says so.
-    const shut = tank();
-    const held = totalUnits(shut.world);
-    rebuild(shut.world, shut.fluid);
-    settle(shut.fluid, 20);
-    expect(shut.fluid.pending).toBe(0);
-    expect(shut.fluid.lost).toBe(16);
-    expect(shut.fluid.activeCount).toBe(0);
-    expect(totalUnits(shut.world)).toBe(held);
+    // The roof opened while it waited: it rises there, and nothing is lost.
+    const opened = createFlatWorld(128, 128, GROUND);
+    const b = watched(opened, { displaceAtOnce: 0 });
+    tank(opened);
+    opened.set(20, GROUND, 20, B.stone);
+    opened.set(60, GROUND + 1, 60, B.air);
+    b.fluid.tick();
+    expect(b.fluid.pending + b.fluid.lost).toBe(0);
+    expect(WATER_LEVEL[opened.get(60, GROUND + 1, 60)]).toBe(16);
+    expect(totalUnits(opened)).toBe(held);
 
-    // Opened instead, the water that was waiting rises where the roof was.
-    const opened = tank();
-    rebuild(opened.world, opened.fluid);
-    opened.world.set(24, GROUND + 1, 22, B.air);
-    settle(opened.fluid, 20);
-    expect(opened.fluid.pending).toBe(0);
-    expect(opened.fluid.lost).toBe(0);
-    expect(WATER_LEVEL[opened.world.get(24, GROUND + 1, 22)]).toBe(16);
-    expect(totalUnits(opened.world)).toBe(held + 16);
+    // Placed in the call, with the tank shut at that moment: lost then, and opening the roof afterwards brings nothing back.
+    const late = createFlatWorld(128, 128, GROUND);
+    const c = watched(late);
+    tank(late);
+    late.set(20, GROUND, 20, B.stone);
+    expect(c.fluid.lost).toBe(16);
+    late.set(60, GROUND + 1, 60, B.air);
+    settle(c.fluid, 20);
+    expect(c.fluid.lost).toBe(16);
+    expect(WATER_LEVEL[late.get(60, GROUND + 1, 60)]).toBe(0);
   });
 
-  it('does only so much searching between one tick and the next, however many blocks are set down', () => {
+  it('begins only so many searches between one tick and the next, however many blocks are set down', () => {
     const world = createFlatWorld(128, 128, GROUND);
-    const { fluid } = setup(world);
+    const { fluid } = watched(world);
     // A brim-full pool of three thousand cells with no room anywhere in it. Each block set in it sends a
     // search through the whole pool before the pool is allowed to overflow.
     fillRaw(world, 20, GROUND, 20, 79, GROUND, 69, waterState(16));
     const pool = totalUnits(world);
     for (let i = 0; i < 10; i++) world.set(20 + i * 2, GROUND, 20, B.stone);
-    // Ten blocks in one tick: one search finished and the next begun, and the rest wait.
-    expect(fluid.searched).toBeLessThanOrEqual(DISPLACE_AT_ONCE);
-    expect(fluid.pending).toBe(9 * 16);
+    // Ten blocks in one tick: the allowance covers one search, the search that crosses it is finished, and the rest wait.
+    expect(fluid.searched).toBeLessThanOrEqual(DISPLACE_AT_ONCE + 3000);
+    expect(fluid.pending).toBe(8 * 16);
     let ticks = 0;
     for (; fluid.pending > 0 && ticks < 60; ticks++) {
       const before = fluid.searched;
+      const waiting = fluid.pending;
       fluid.tick();
-      expect(fluid.searched - before).toBeLessThanOrEqual(DISPLACE_PER_TICK);
+      expect(fluid.searched - before).toBeLessThanOrEqual(DISPLACE_PER_TICK + 3000);
+      // And the line always moves.
+      expect(fluid.pending).toBeLessThan(waiting);
     }
     expect(fluid.pending).toBe(0);
     expect(fluid.lost).toBe(0);
@@ -302,7 +384,7 @@ describe('displaced water', () => {
 
   it('moves water aside when anything is put where it stands, and loses none', () => {
     const world = createFlatWorld(64, 64, GROUND);
-    const { fluid, events } = setup(world);
+    const { fluid, events } = watched(world);
     const inWorld = (): number => fluid.poured + fluid.created - fluid.absorbed - fluid.evaporated - fluid.lost - fluid.pending;
     // A walled pool 6 x 6, a block and a half deep.
     basin(world, 20, 20, 25, 25, 3);

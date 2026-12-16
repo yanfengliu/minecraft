@@ -1,33 +1,39 @@
 // Where finite water goes when something is put into the cell it was in: a
-// block the player sets down, a seed sown, a trunk grown. It belongs to the
-// body it stood in, so that is where it is put back.
+// block the player sets down, a seed sown, a trunk grown.
 //
-// At once, where water would go of itself: into the cell below, and sideways
-// into water with room or into the open (a puddle is squeezed aside). What is
-// left is given to the body. The full water joined to the block is searched
-// for water with room: the highest of it first, so that the search climbs to
-// the surface from any depth, and at each height the nearest first. All of it
-// is searched before anything else is settled for. A body with no room in it
-// rises instead, at the lowest open cell found against it. Only water with no
-// body and no open cell at all is lost, and it is counted.
+// The rule.
+//   1. It falls if it can: into the cell below, as much as that will take.
+//   2. What is left is pressed into the water it stood in, and a full body
+//      passes the push along to wherever it has an opening. So it goes to the
+//      lowest place it can reach; at one height into water that has room (or a
+//      source, which swallows it) before open air; and of places that are equal,
+//      to the nearest to the block in a straight line. It can reach its own
+//      cell if that can hold water again, the cells round it, and every cell
+//      that lies against the full water joined to it through faces. A place it
+//      fills is full water from then on, and what lies against that is in
+//      reach as well.
+//   3. Only water that can reach no place at all is lost, and it is counted.
+// In a pond at rest the lowest place is the surface, so the pond rises; in a
+// pond that is brim-full it is the air on top, so the pond overflows; for water
+// that was falling it is farther down.
 //
-// The search has no limit of distance. Three versions that had one each lost
-// water that had somewhere to go: beside and straight above the block only; a
-// fixed number of cells spread evenly, which gave up at the bottom of a deep
-// pool; and a larger number taken highest first, which gave up in a wide pool
-// under a roof with one way out. What bounds the work instead is time. Between
-// one fluid tick and the next the searches pass through so many full cells and
-// no more, however many blocks are set down, which is the whole of any
-// ordinary pond; each tick then carries on with as many again. One search runs
-// at a time and the rest wait their turn, so the memory taken is one body's
-// worth. Water waiting to be placed is in `pending`: it is not in the world
-// and it is not lost.
+// Every search is finished in the call that starts it, on the world as it
+// stands, and nothing it learned is kept. This is the fifth version. Three had
+// a limit of distance, and each lost water that lay beyond it. The fourth had
+// none, and to bound its cost it carried a search on from one tick to the
+// next; what it remembered of the world went out of date, and it lost water,
+// or let a pool overflow that had room, on the strength of things that were no
+// longer so. A search that does not outlive the call cannot be wrong in that
+// way. What is bounded instead is how many searches are begun: once the
+// searches since the last tick have passed through so many full cells, water
+// displaced after that waits in line, and each tick takes up the line under
+// the same limit. A search once begun is finished, so the work between two
+// ticks is at most that limit and one body more. Water waiting is in
+// `pending`: it is not in the world, and it is not lost. It is placed by the
+// same rule when its turn comes, in the world as it is by then.
 //
-// A search that runs over several ticks is told of every change anyone else
-// makes to a cell it has looked at, because room may have opened behind it.
-// After such a change it does not settle for what it found. It looks again, a
-// few times over, before it lets the body rise; and it never calls water lost
-// on the word of a search the world changed under.
+// The rule is written a second time, the slow and obvious way, in
+// displace.oracle.ts, and the tests hold every placement to that.
 
 import { REPLACEABLE, WATER_LEVEL, WATER_SOURCE } from '../world/blocks';
 import type { World } from '../world/world';
@@ -37,249 +43,199 @@ import { DX, DZ } from './leveling';
 /** Put up to `units` of finite water into a cell and return what fitted. A source swallows all of it; a cell that cannot hold water takes none. */
 export type PutWater = (x: number, y: number, z: number, units: number) => number;
 
-/** Full cells the searches may pass through between one fluid tick and the next, in the calls that displace water: more than any pond holds. */
+/** Told just before and just after one parcel of displaced water is placed: for tests, which check where it went. */
+export type DisplacedWatch = (when: 'before' | 'after', x: number, y: number, z: number, units: number, turn: number) => void;
+
+/** Full cells the searches may pass through between one fluid tick and the next before displaced water starts to wait. */
 export const DISPLACE_AT_ONCE = 4096;
-/** Full cells the searches pass through on each fluid tick. */
+/** Full cells the searches may pass through on a fluid tick before the rest of the line is left for the next. */
 export const DISPLACE_PER_TICK = 4096;
-/** Times running a search starts again, because what it had looked at was changed, before it lets the body rise at the open cell it found. */
-const RESTARTS = 2;
 
 interface Parcel {
   x: number;
   y: number;
   z: number;
   units: number;
-  /** 0..3: which side is looked at first, so that the same side is not always favoured. */
+  /** 0..3: which way round ties between equal places are broken, so that the same side is not always favoured. */
   turn: number;
 }
 
-interface Job extends Parcel {
-  restarts: number;
+/**
+ * The last word in the order of places: among those of one height and kind and
+ * one distance from the block, by their offset from it turned `turn` quarter
+ * turns. Any fixed order would do, so long as it does not depend on the order
+ * cells were looked at in.
+ */
+function tieOrder(dx: number, dz: number, turn: number): number {
+  const rx = turn === 0 ? dx : turn === 1 ? dz : turn === 2 ? -dx : -dz;
+  const rz = turn === 0 ? dz : turn === 1 ? -dx : turn === 2 ? -dz : dx;
+  return (rx + 32768) * 65536 + (rz + 32768);
 }
 
 export class Displacement {
-  /** Units given up: displaced, with no body to take them and no open cell at all. */
+  /** Units given up: displaced, with nowhere at all to go. */
   lost = 0;
   /** Full cells every search so far has passed through: the work done. */
   passed = 0;
 
-  private job: Job | null = null;
   private readonly waiting: Parcel[] = [];
-  /** Cells the search under way has looked at. */
-  private readonly seen: CellSet;
-  /** Full cells still to be passed through, by height and at each height in the order they were found; `heads` is how far each has been read. */
-  private readonly levels: number[][] = [];
-  private readonly heads: number[] = [];
-  private highest = -1;
-  private queued = 0;
-  /** The lowest open cell found against the body, and its height; -1 when none has been. */
-  private spill = -1;
-  private spillY = 0;
-  /** True once anyone else has changed a cell the search under way had looked at. */
-  private stale = false;
-  /** True while this object is placing water. Its own writes only add water: they never make room. */
-  private placing = false;
-  /** Full cells the calls that displace water may still pass through before the next tick. */
-  private atOnce = DISPLACE_AT_ONCE;
+  /** How far along `waiting` the line has been served. */
+  private next = 0;
+  private waitingUnits = 0;
+  /** Full cells the searches may still pass through before the next tick. */
+  private allowance: number;
 
-  /** `put` places water in a cell. */
-  constructor(private readonly world: World, private readonly put: PutWater) {
+  // Scratch for the one search under way. All of it is reset when a search begins.
+  private readonly seen: CellSet;
+  /** Full cells joined to the block, in the order they were found. */
+  private readonly body: number[] = [];
+  /** Places that can take water, and the three parts of each one's order: rank (twice the height, plus one for open air), distance squared, tie. */
+  private readonly places: number[] = [];
+  private readonly rank: number[] = [];
+  private readonly far: number[] = [];
+  private readonly tie: number[] = [];
+
+  constructor(
+    private readonly world: World,
+    private readonly put: PutWater,
+    private readonly atOnce = DISPLACE_AT_ONCE,
+    private readonly perTick = DISPLACE_PER_TICK,
+    private readonly watch: DisplacedWatch | null = null,
+  ) {
     this.seen = new CellSet(world);
+    this.allowance = atOnce;
   }
 
   /** Units displaced and not yet placed. */
   get pending(): number {
-    let units = this.job ? this.job.units : 0;
-    for (const p of this.waiting) units += p.units;
-    return units;
+    return this.waitingUnits;
   }
 
   /** True while there is water still to be placed. */
   get busy(): boolean {
-    return this.job !== null || this.waiting.length > 0;
-  }
-
-  /** Somebody wrote to this cell, water or anything else. A search under way has to know if it was a cell it had looked at. */
-  changed(x: number, y: number, z: number): void {
-    if (this.job !== null && !this.placing && !this.stale && this.seen.has(x, y, z)) this.stale = true;
+    return this.next < this.waiting.length;
   }
 
   /** `units` of water have lost their cell at (x, y, z) to something written there. */
   displace(x: number, y: number, z: number, units: number, turn: number): void {
-    const w = this.world;
-    units -= this.place(x, y - 1, z, units);
-    // Sideways: water with room first, then the open.
-    for (let pass = 0; pass < 2 && units > 0; pass++) {
-      for (let k = 0; k < 4 && units > 0; k++) {
-        const i = (turn + k) & 3;
-        const nx = x + (DX[i] as number);
-        const nz = z + (DZ[i] as number);
-        if (!w.inBounds(nx, y, nz)) continue;
-        const wet = (WATER_LEVEL[w.get(nx, y, nz)] as number) > 0;
-        if (wet === (pass === 0)) units -= this.place(nx, y, nz, units);
-      }
-    }
-    if (units <= 0) return;
     this.waiting.push({ x, y, z, units, turn });
-    if (this.job === null && this.atOnce > 0) this.atOnce = this.run(this.atOnce);
+    this.waitingUnits += units;
+    if (this.allowance > 0) this.allowance = this.serve(this.allowance);
   }
 
-  /** Once each fluid tick: carry on with the search under way and with those waiting behind it. */
+  /** Once each fluid tick: take up the line. */
   advance(): void {
-    this.run(DISPLACE_PER_TICK);
-    this.atOnce = DISPLACE_AT_ONCE;
+    this.serve(Math.max(1, this.perTick));
+    this.allowance = this.atOnce;
   }
 
   // -------------------------------------------------------------------------
 
-  /** Pass through up to `budget` full cells, starting the next search as each one ends. Returns what is left of the budget. */
-  private run(budget: number): number {
-    const w = this.world;
-    const layer = w.sx * w.sz;
-    while (budget > 0) {
-      if (!this.job) {
-        const next = this.waiting.shift();
-        if (!next) break;
-        this.begin(next, 0);
-      }
-      const job = this.job as Job;
-      while (budget > 0 && job.units > 0 && this.queued > 0) {
-        let q = this.levels[this.highest];
-        while (q === undefined || (this.heads[this.highest] as number) >= q.length) q = this.levels[--this.highest];
-        const head = this.heads[this.highest] as number;
-        this.heads[this.highest] = head + 1;
-        const k = q[head] as number;
-        this.queued--;
-        budget--;
-        this.passed++;
-        const cy = Math.floor(k / layer);
-        const cz = Math.floor((k - cy * layer) / w.sx);
-        const cx = k - cy * layer - cz * w.sx;
-        // It may have changed since it was queued: room in it now, or no longer water at all.
-        const s = w.get(cx, cy, cz);
-        const level = WATER_LEVEL[s] as number;
-        if (WATER_SOURCE[s] || (level > 0 && level < 16)) {
-          job.units -= this.place(cx, cy, cz, job.units);
-          if (job.units <= 0) break;
-        } else if (level !== 16) {
-          continue;
-        }
-        this.around(job, cx, cy, cz, false);
-      }
-      // Out of budget with more to look at: carry on at the next tick.
-      if (job.units > 0 && this.queued > 0) break;
-      // Water put back in the line is not looked for again in the same call.
-      if (!this.finish(job)) break;
+  /** Place the water at the head of the line, parcel by parcel, until the searches have passed through `budget` full cells. Returns what is left of it. */
+  private serve(budget: number): number {
+    while (budget > 0 && this.next < this.waiting.length) {
+      const p = this.waiting[this.next++] as Parcel;
+      this.waitingUnits -= p.units;
+      budget -= this.place(p);
+    }
+    if (this.next === this.waiting.length) {
+      this.waiting.length = 0;
+      this.next = 0;
     }
     return budget;
   }
 
-  private place(x: number, y: number, z: number, units: number): number {
-    this.placing = true;
-    const fitted = this.put(x, y, z, units);
-    this.placing = false;
-    return fitted;
-  }
-
-  private begin(p: Parcel, restarts: number): void {
-    this.seen.clear();
-    for (let i = 0; i < this.levels.length; i++) {
-      const q = this.levels[i];
-      if (q === undefined) continue;
-      q.length = 0;
-      this.heads[i] = 0;
-    }
-    this.highest = -1;
-    this.queued = 0;
-    this.spill = -1;
-    this.spillY = this.world.sy;
-    this.stale = false;
-    const job: Job = { x: p.x, y: p.y, z: p.z, units: p.units, turn: p.turn, restarts };
-    this.job = job;
-    this.seen.add(p.x, p.y, p.z);
-    this.around(job, p.x, p.y, p.z, true);
-  }
-
-  /**
-   * Look at the six cells round one: give water to those with room, queue
-   * those that are full, and note open air as somewhere the body could rise.
-   * Round the block itself (`origin`) open air is not noted: it is not against
-   * the body, and is the last resort.
-   */
-  private around(job: Job, cx: number, cy: number, cz: number, origin: boolean): void {
-    const w = this.world;
-    const layer = w.sx * w.sz;
-    for (let d = 0; d < 6 && job.units > 0; d++) {
-      let nx = cx;
-      let ny = cy;
-      let nz = cz;
-      if (d === 0) ny--;
-      else if (d === 5) ny++;
-      else {
-        const i = (job.turn + d - 1) & 3;
-        nx += DX[i] as number;
-        nz += DZ[i] as number;
-      }
-      if (!w.inBounds(nx, ny, nz) || this.seen.has(nx, ny, nz)) continue;
-      this.seen.add(nx, ny, nz);
-      const nk = ny * layer + nz * w.sx + nx;
-      const s = w.get(nx, ny, nz);
-      const level = WATER_LEVEL[s] as number;
-      if (WATER_SOURCE[s] || (level > 0 && level < 16)) {
-        job.units -= this.place(nx, ny, nz, job.units);
-        if (job.units <= 0) return;
-      } else if (level === 0) {
-        if (!origin && REPLACEABLE[s] && ny < this.spillY) {
-          this.spillY = ny;
-          this.spill = nk;
-        }
-        continue;
-      }
-      // Full, now or already: to be passed through.
-      let q = this.levels[ny];
-      if (q === undefined) {
-        q = [];
-        this.levels[ny] = q;
-        this.heads[ny] = 0;
-      }
-      q.push(nk);
-      this.queued++;
-      if (ny > this.highest) this.highest = ny;
-    }
-  }
-
-  /**
-   * The search is over. Place what is left where the body can rise, or
-   * failing a body round the block, or count it lost. Returns false when the
-   * water goes back in the line instead, to be looked for again.
-   */
-  private finish(job: Job): boolean {
-    const w = this.world;
-    this.job = null;
-    if (job.units <= 0) return true;
-    if (this.stale && job.restarts < RESTARTS) {
-      // What it looked at was changed under it, and there may be room now where there was none.
-      this.begin(job, job.restarts + 1);
-      return true;
-    }
-    if (this.spill >= 0) {
+  /** Put one parcel where the rule says. Returns the full cells passed through to do it. */
+  private place(p: Parcel): number {
+    this.watch?.('before', p.x, p.y, p.z, p.units, p.turn);
+    let units = p.units;
+    units -= this.put(p.x, p.y - 1, p.z, units);
+    let cost = 0;
+    if (units > 0) {
+      const w = this.world;
       const layer = w.sx * w.sz;
-      const cy = Math.floor(this.spill / layer);
-      const cz = Math.floor((this.spill - cy * layer) / w.sx);
-      job.units -= this.place(this.spill - cy * layer - cz * w.sx, cy, cz, job.units);
+      const body = this.body;
+      const places = this.places;
+      this.seen.clear();
+      body.length = 0;
+      places.length = 0;
+      // The block's own cell is a place if it can hold water again, and is never passed through.
+      this.look(p, p.x, p.y, p.z, true);
+      this.around(p, p.x, p.y, p.z);
+      let head = 0;
+      while (units > 0) {
+        for (; head < body.length; head++) {
+          const k = body[head] as number;
+          const cy = Math.floor(k / layer);
+          const cz = Math.floor((k - cy * layer) / w.sx);
+          this.around(p, k - cy * layer - cz * w.sx, cy, cz);
+        }
+        let best = -1;
+        for (let i = 0; i < places.length; i++) {
+          if (best < 0 || this.before(i, best)) best = i;
+        }
+        if (best < 0) break;
+        const k = places[best] as number;
+        const last = places.length - 1;
+        places[best] = places[last] as number;
+        this.rank[best] = this.rank[last] as number;
+        this.far[best] = this.far[last] as number;
+        this.tie[best] = this.tie[last] as number;
+        places.length = last;
+        const cy = Math.floor(k / layer);
+        const cz = Math.floor((k - cy * layer) / w.sx);
+        units -= this.put(k - cy * layer - cz * w.sx, cy, cz, units);
+        // Water left over means the place is full: it is part of the body now, and what lies against it is in reach.
+        if (units > 0) body.push(k);
+      }
+      cost = body.length;
+      this.passed += cost;
     }
-    if (job.units > 0) {
-      // No body, or none with anywhere to rise: back where it was if that is open again, else onto what was put there.
-      job.units -= this.place(job.x, job.y, job.z, job.units);
-      if (job.units > 0) job.units -= this.place(job.x, job.y + 1, job.z, job.units);
+    this.lost += units;
+    this.watch?.('after', p.x, p.y, p.z, p.units, p.turn);
+    return cost;
+  }
+
+  /** True when place `a` comes before place `b`: lower, then water before air, then nearer, then by the tie. */
+  private before(a: number, b: number): boolean {
+    const ra = this.rank[a] as number;
+    const rb = this.rank[b] as number;
+    if (ra !== rb) return ra < rb;
+    const fa = this.far[a] as number;
+    const fb = this.far[b] as number;
+    if (fa !== fb) return fa < fb;
+    return (this.tie[a] as number) < (this.tie[b] as number);
+  }
+
+  /** Look at the six cells round one. */
+  private around(p: Parcel, cx: number, cy: number, cz: number): void {
+    this.look(p, cx, cy - 1, cz, false);
+    for (let i = 0; i < 4; i++) this.look(p, cx + (DX[i] as number), cy, cz + (DZ[i] as number), false);
+    this.look(p, cx, cy + 1, cz, false);
+  }
+
+  /** Look at one cell, once: a place that can take water is noted, and full water joined to the block is queued to be passed through. */
+  private look(p: Parcel, cx: number, cy: number, cz: number, own: boolean): void {
+    const w = this.world;
+    if (!w.inBounds(cx, cy, cz) || this.seen.has(cx, cy, cz)) return;
+    this.seen.add(cx, cy, cz);
+    const s = w.get(cx, cy, cz);
+    const level = WATER_LEVEL[s] as number;
+    const key = (cy * w.sz + cz) * w.sx + cx;
+    let open: number;
+    if (WATER_SOURCE[s] || (level > 0 && level < 16)) open = 0;
+    else if (level === 0 && REPLACEABLE[s]) open = 1;
+    else {
+      if (level === 16 && !own) this.body.push(key);
+      return;
     }
-    if (job.units <= 0) return true;
-    if (!this.stale) {
-      // Everything was looked at, nothing changed meanwhile, and there is nowhere.
-      this.lost += job.units;
-      return true;
-    }
-    this.waiting.push({ x: job.x, y: job.y, z: job.z, units: job.units, turn: job.turn });
-    return false;
+    const dx = cx - p.x;
+    const dy = cy - p.y;
+    const dz = cz - p.z;
+    this.places.push(key);
+    const i = this.places.length - 1;
+    this.rank[i] = cy * 2 + open;
+    this.far[i] = dx * dx + dy * dy + dz * dz;
+    this.tie[i] = tieOrder(dx, dz, p.turn);
   }
 }
