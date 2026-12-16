@@ -162,7 +162,21 @@ describe('daily habits', () => {
 
     untilHour(rig, 13);
     const noon = rig.living('deer');
-    expect(share(noon, inWood)).toBeGreaterThan(0.7);
+    // Where a herd lies up is one choice made for all fifteen of them, so one world says little about it:
+    // from world to world the share in the wood at this hour runs from a half to all. Over six worlds.
+    let inside = 0;
+    let herd = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const other = makeRig({ ...only({ deer: 15, rabbit: 40, fox: 4, songbird: 24, fish: 30, duck: 8 }), seed, startDay: 8, weather: 'clear' });
+      const there = new Habitat(other.world, []);
+      untilHour(other, 13);
+      for (const v of other.living('deer')) {
+        herd++;
+        if (there.share(H_WOOD, v.x, v.z) > 0.15) inside++;
+      }
+    }
+    expect(herd).toBe(90);
+    expect(inside / herd).toBeGreaterThan(0.7);
     expect(share(noon, resting)).toBeGreaterThan(0.7);
     expect(share(noon, (v) => why(rig, v) === 'It lies up through the day.')).toBeGreaterThan(0.6);
     // Songbirds are about in the daytime: perched, feeding or on the wing, not asleep.

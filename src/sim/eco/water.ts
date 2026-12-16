@@ -6,7 +6,7 @@
 
 import { WATER_SOURCE } from '../../world/blocks';
 import { forage, wait } from './brain';
-import type { WaterBody } from './habitat';
+import { STRIDE, type WaterBody } from './habitat';
 import { halt, paddleTo, swimTo } from './motion';
 import { addAnimal, addGroup, closeGroup, kill } from './population';
 import { FISH, SPECIES, type Species } from './species';
@@ -26,9 +26,18 @@ const FRESH_CAPACITY_MAX = 40;
 const STOCK_GROWTH = [0.5, 0.45, 0.3, 0.12];
 /** A trickle of fish from deeper water, as a share of capacity per day, so an emptied ground can recover. */
 const STOCK_TRICKLE = 0.03;
+/**
+ * How many of a body's fish are drawn. One fish stood for each water in the world and nobody ever saw
+ * one, so they are drawn where they can be seen: thickly in fresh water and in the sea within ten
+ * blocks of land, a pair to a stretch of open sea. Square blocks of such water to each fish drawn:
+ */
+const FRESH_PER_FISH = 40;
+const INSHORE_PER_FISH = 45;
+const FRESH_SLOTS_MIN = 4;
+const OPEN_SEA_SLOTS = 2;
 /** Most fish drawn in one body, and in the whole world. */
-const SLOTS_MAX = 20;
-const FISH_MAX = 96;
+const SLOTS_MAX = 32;
+const FISH_MAX = 800;
 /** How far from the water a line reaches. */
 const FISHING_REACH = 10;
 const SCHOOL_SIZE = 8;
@@ -160,7 +169,10 @@ export function stockWaters(e: Eco, wanted: number | undefined): void {
       ? Math.min(SEA_CAPACITY_MAX, Math.max(CAPACITY_MIN, b.area * SEA_DENSITY))
       : Math.min(FRESH_CAPACITY_MAX, Math.max(CAPACITY_MIN, b.area * FRESH_DENSITY));
     b.stock = b.capacity;
-    b.slots = Math.min(SLOTS_MAX, Math.max(3, Math.round(b.area / 40)));
+    const inshore = b.inshore.length * STRIDE * STRIDE;
+    b.slots = b.sea
+      ? Math.min(SLOTS_MAX, Math.max(OPEN_SEA_SLOTS, Math.round(inshore / INSHORE_PER_FISH)))
+      : Math.min(SLOTS_MAX, Math.max(FRESH_SLOTS_MIN, Math.round(b.area / FRESH_PER_FISH)));
     slots += b.slots;
   }
   // The whole world may only draw so many fish: a long coast shows fewer per stretch, not more in all.
@@ -200,7 +212,8 @@ export function addFish(e: Eco, body: WaterBody, ageDays: number): Animal | null
   if (!school) {
     school = addGroup(e, sp);
     school.body = body;
-    e.habitat.pointIn(body, e.rng, spot);
+    // Near land, where the body has such water: a school out in the middle of the sea is seen by nobody.
+    e.habitat.pointIn(body, e.rng, spot, true);
     school.ax = school.mx = spot.x;
     school.az = school.mz = spot.z;
     school.my = spot.y + 0.4;
@@ -280,7 +293,7 @@ export function updateSchool(e: Eco, g: Group): void {
   let bz = g.az;
   let best = Infinity;
   for (let t = 0; t < 4; t++) {
-    e.habitat.pointIn(body, e.rng, spot);
+    e.habitat.pointIn(body, e.rng, spot, true);
     let d = Math.abs(Math.hypot(spot.x - g.mx, spot.z - g.mz) - 12);
     // Not back under whoever just frightened it.
     if (now < g.alarmUntil && (spot.x - g.alarmX) * (spot.x - g.alarmX) + (spot.z - g.alarmZ) * (spot.z - g.alarmZ) < 100) d += 100;

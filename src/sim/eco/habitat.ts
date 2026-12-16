@@ -35,6 +35,8 @@ const PRESENT = 6;
 /** Largest water body, in samples: beyond this the sea is cut into separate fishing grounds. */
 const BODY_MAX = 768;
 const BODY_MIN = 4;
+/** How far from a water sample land is looked for, in samples, to call the water inshore: four blocks and ten. */
+const INSHORE = [2, 5];
 
 export interface Spot {
   x: number;
@@ -46,6 +48,8 @@ export interface Spot {
 export class WaterBody {
   /** Sample indices of this body's water, for picking points in it. */
   cells: Int32Array = new Int32Array(0);
+  /** Those of them that lie within ten blocks of land: the water a fish can be seen in from the bank. */
+  inshore: Int32Array = new Int32Array(0);
   /** Surface area in square blocks. */
   area = 0;
   cx = 0;
@@ -269,6 +273,7 @@ export class Habitat {
       }
       const body = new WaterBody(id, kind === H_SEA);
       body.cells = queue.slice(0, tail);
+      body.inshore = body.cells.filter((si) => this.nearLand(si));
       body.area = tail * STRIDE * STRIDE;
       let sx = 0;
       let sz = 0;
@@ -282,6 +287,25 @@ export class Habitat {
       this.bodies.push(body);
     }
     for (let si = 0; si < bodyOf.length; si++) if (bodyOf[si] === NONE) bodyOf[si] = -1;
+  }
+
+  /** True when land lies within ten blocks of a water sample, looking eight ways at four blocks and at ten. */
+  private nearLand(si: number): boolean {
+    const { hx, hz, cls } = this;
+    const i = si % hx;
+    const j = (si - i) / hx;
+    for (const reach of INSHORE) {
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const ni = i + di * reach;
+          const nj = j + dj * reach;
+          if ((di === 0 && dj === 0) || ni < 0 || nj < 0 || ni >= hx || nj >= hz) continue;
+          const c = cls[nj * hx + ni] as number;
+          if (c !== H_SEA && c !== H_FRESH) return true;
+        }
+      }
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------------------
@@ -435,8 +459,9 @@ export class Habitat {
     return best < 0 ? null : (this.bodies[best] as WaterBody);
   }
 
-  /** A random point on the surface of a water body: `out.y` is its top water cell. */
-  pointIn(body: WaterBody, rng: Rng, out: Spot): void {
-    this.fill(body.cells[rng.int(body.cells.length)] as number, out);
+  /** A random point on the surface of a water body: `out.y` is its top water cell. With `inshore`, a point near land if the body has any. */
+  pointIn(body: WaterBody, rng: Rng, out: Spot, inshore = false): void {
+    const cells = inshore && body.inshore.length > 0 ? body.inshore : body.cells;
+    this.fill(cells[rng.int(cells.length)] as number, out);
   }
 }

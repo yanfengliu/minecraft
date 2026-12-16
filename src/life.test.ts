@@ -46,6 +46,27 @@ describe('the island, lived in', () => {
     expect(woodcutter).toBeGreaterThanOrEqual(0);
     expect(hunter).toBeGreaterThanOrEqual(0);
 
+    // There are fish to be seen wherever there is water. One fish used to stand for each water in the
+    // world, 114 of them on this island: one in the lake, one in the river, one to each stretch of sea.
+    // They are drawn thickly where they can be seen, in fresh water and in the sea near land, and a pair
+    // to a stretch of open sea.
+    const waters = eco.waters();
+    const fresh = waters.filter((w) => !w.sea).sort((a, b) => b.area - a.area);
+    const sea = waters.filter((w) => w.sea);
+    expect(fresh.length, 'a lake and a river').toBeGreaterThanOrEqual(2);
+    expect(fresh[0]!.drawn, 'fish in the lake').toBeGreaterThanOrEqual(24);
+    expect(fresh[1]!.drawn, 'fish in the river').toBeGreaterThanOrEqual(16);
+    for (const w of fresh) expect(w.drawn, `fish in the fresh water at ${w.x.toFixed(0)}, ${w.z.toFixed(0)}`).toBeGreaterThanOrEqual(4);
+    for (const w of sea) expect(w.drawn, `fish in the sea at ${w.x.toFixed(0)}, ${w.z.toFixed(0)}`).toBeGreaterThanOrEqual(2);
+    const coast = sea.filter((w) => w.inshore >= 400);
+    expect(coast.length, 'stretches of sea along the shore').toBeGreaterThan(12);
+    for (const w of coast) expect(w.drawn, `fish off the shore at ${w.x.toFixed(0)}, ${w.z.toFixed(0)}`).toBeGreaterThanOrEqual(8);
+    for (const w of waters) expect(w.drawn, 'no more fish are drawn than the water holds').toBeLessThanOrEqual(Math.ceil(w.capacity));
+    const fishDrawn = eco.views.filter((v) => v.kind === 'fish').length;
+    expect(fishDrawn).toBe(waters.reduce((n, w) => n + w.drawn, 0));
+    expect(fishDrawn).toBeGreaterThan(400);
+    expect(fishDrawn).toBeLessThanOrEqual(800);
+
     const buried: string[] = [];
     let inForest = 0;
     let stalking = 0;

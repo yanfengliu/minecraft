@@ -17,6 +17,7 @@ import { updateFlock } from './flock';
 import { thinkFox, updateDen } from './fox';
 import type { PlantCover } from './flora';
 import { thinkGrazer } from './grazers';
+import { STRIDE } from './habitat';
 import { inspectAnimal } from './inspect';
 import { advance } from './motion';
 import { bury, kill } from './population';
@@ -87,6 +88,20 @@ export interface EcoStats {
   mast: number;
   /** Fish in all the waters together, drawn or not. */
   fishStock: number;
+}
+
+/** One lake, reach of river or stretch of sea, and the fish in it. */
+export interface WaterInfo {
+  sea: boolean;
+  /** Its middle, and its surface in square blocks: all of it, and the part within ten blocks of land. */
+  x: number;
+  z: number;
+  area: number;
+  inshore: number;
+  /** Fish it holds, of the most it can; and how many of them are drawn. */
+  stock: number;
+  capacity: number;
+  drawn: number;
 }
 
 /** Days of population history kept: four years. */
@@ -279,6 +294,13 @@ export class EcoSim {
   /** How the plants are doing: cover of the open grass and estimates from the columns sampled over the last day. */
   plants(): PlantCover {
     return this.e.flora.cover();
+  }
+
+  /** Every water that carries fish. */
+  waters(): WaterInfo[] {
+    return this.e.habitat.bodies.map((b) => ({
+      sea: b.sea, x: b.cx, z: b.cz, area: b.area, inshore: b.inshore.length * STRIDE * STRIDE, stock: b.stock, capacity: b.capacity, drawn: b.shown,
+    }));
   }
 
   /** What the animals have eaten and caught and what the plants have done, since the start. */

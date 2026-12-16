@@ -86,7 +86,7 @@ describe(`${YEARS} simulated ${YEARS === 1 ? 'year' : 'years'} of the whole ecos
     expect(overCap).toEqual([]);
     // Stated caps for the fixture: the most there can ever be of each.
     const caps = Object.fromEntries(start.map((r) => [r.kind, r.cap]));
-    expect(caps).toEqual({ deer: 30, rabbit: 101, boar: 20, fox: 6, wolf: 5, songbird: 60, crow: 14, gull: 18, duck: 17, fish: 81 });
+    expect(caps).toEqual({ deer: 30, rabbit: 101, boar: 20, fox: 6, wolf: 5, songbird: 60, crow: 14, gull: 18, duck: 17, fish: 78 });
     for (const m of marks) {
       for (const r of m.rows) {
         expect(r.count, `${r.kind}, ${m.label}`).toBeLessThanOrEqual(r.cap);
