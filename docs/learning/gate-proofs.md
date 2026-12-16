@@ -34,3 +34,11 @@ A gate counts only once it has been made to fail by reintroducing the defect it 
 - Long run: `DISPLACE_FUZZ_WORLDS=300` checks 17,331 placements; none differed from the oracle.
 - The lesson went straight to its gate without a stay in the queue.
 - Commit before the gate: 5e060ea.
+
+## The light turns every frame, and the shadow grid is measured from close by
+
+- Gates: `moves its grid by a small part of a texel when the light turns a little, wherever in the world the camera stands` in `src/render/shadows.test.ts`; `turns the key light a little every frame, between two steps of the clock, and integrates no more for it` in `src/render/environment.test.ts`; `src/render/shaders/dither.test.ts`, which names every shader that may change its dither with the frame counter; and `the picture does not twitch each time the clock moves the sun` in `tests/browser/steady.spec.ts`, which reads 44 consecutive frames of the village from the air and fails if any frame changes 18% more than the median frame does.
+- Defect: [lights flickered as the sun moved](defect-register.md#lights-flickered-as-the-sun-moved-2026-12-16).
+- Seen red: 2026-12-16, one mutation at a time. The grid measured from the world's origin again: a point slipped 0.47 of a texel for a turn of 0.025 degrees, against a limit of 0.1. The key light taken from the stepped clock again: no turn between steps. The shadow filter and the light shafts given the frame counter again: named by the dither test. In the browser, with the whole defect back (stepped sun, grid from the origin, narrow far filter, moving dither): the worst frame changed by 0.586 against a median of 0.454, 1.29 times; with the fix, 0.505 against 0.460.
+- What the browser test does not see: with the sun turning smoothly, a grid measured from the origin makes every frame change alike (a median of 0.490 against 0.460) and passes it. The unit test on the grid is the gate for that half.
+- Commit before the gates: 875285e.
