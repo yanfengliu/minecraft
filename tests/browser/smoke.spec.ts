@@ -388,13 +388,21 @@ test('the player trades with a villager through the real controls', async ({ pag
   expect(found, 'nobody was serving all morning').not.toBeNull();
   console.log('seller', JSON.stringify(found));
   expect(found!.id, 'no place to stand from which the seller can be looked at').toBeGreaterThan(0);
-  expect(found!.prompt).toBe('Right-click to trade');
+  expect(found!.prompt).toBe('E to trade');
+  await expect(page.locator('.prompt')).toHaveText('E to trade');
 
-  // A real right click at the crosshair opens the trade window.
+  // A real press of E opens the trade window, and so does a real right click at the crosshair.
   const step = (seconds: number): Promise<void> => page.evaluate((s) => window.__tidewick!.step(s), seconds);
+  const open = (): Promise<string | null> => page.evaluate(() => window.__tidewick!.game!.hud.open);
+  await page.keyboard.press('KeyE');
+  await step(0.05);
+  expect(await open(), 'E on someone serving').toBe('trade');
+  await page.keyboard.press('Escape');
+  await step(0.05);
+  expect(await open()).toBeNull();
   await page.mouse.click(640, 360, { button: 'right' });
   await step(0.05);
-  expect(await page.evaluate(() => window.__tidewick!.game!.hud.open)).toBe('trade');
+  expect(await open(), 'a right click on someone serving').toBe('trade');
   await expect(page.locator('.panel h2')).toHaveText('Trade');
 
   // One loaf, with a real click on its button: a coin price leaves the purse and a loaf arrives.

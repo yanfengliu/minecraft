@@ -56,7 +56,7 @@ export class Hud {
     };
     for (const name of ['crosshair', 'status', 'purse', 'hint', 'debug', 'prompt', 'held', 'inspector', 'layer', 'hotbar', 'panel']) this.el[name] = make(name);
     for (let i = 0; i < HOTBAR; i++) this.slots.push(make('slot', this.el.hotbar));
-    (this.el.hint as HTMLElement).textContent = 'E pack · L ledger · K wildlife · T almanac · H help · F fly · [ ] time';
+    (this.el.hint as HTMLElement).textContent = 'E use · I pack · L ledger · K wildlife · T almanac · H help · F fly · [ ] time';
     (this.el.inspector as HTMLElement).style.display = 'none';
     (this.el.panel as HTMLElement).style.display = 'none';
     // On the press, not the click: the open panel is repainted as its figures change, and a click whose
@@ -83,12 +83,13 @@ export class Hud {
     measure();
     window.addEventListener('resize', measure);
 
-    this.addPanel('KeyE', 'pack', this.packPanel());
+    // The pack is on I. It was on E, which is where a hand goes to use the thing in front of it: E does that now.
+    this.addPanel('KeyI', 'pack', this.packPanel());
     this.addPanel('KeyT', 'almanac', this.almanacPanel());
     this.addPanel('KeyH', 'help', this.helpPanel());
     this.addPanel('KeyL', 'ledger', ledgerPanel(game, this.icons));
     this.addPanel('KeyK', 'wildlife', wildlifePanel(game));
-    // No key for trade: it opens when the player right-clicks someone serving at a counter or stall.
+    // No key for trade: it opens when the player uses (E, or a right click) someone serving at a counter or stall.
     this.panels.set('trade', tradePanel(game, this.icons));
   }
 
@@ -223,9 +224,11 @@ export class Hud {
     const card = this.el.inspector as HTMLElement;
     const prompt = this.el.prompt as HTMLElement;
     const info: InspectInfo | null = g.focus ? g.inspect(g.focus.id) : null;
+    // What E would do to whatever is under the crosshair, a person or a door: shown with or without a card.
+    const ask = this.open ? '' : g.focusPrompt();
+    if (prompt.textContent !== ask) prompt.textContent = ask;
     if (!info || this.open) {
       card.style.display = 'none';
-      prompt.textContent = '';
       return;
     }
     card.style.display = '';
@@ -235,8 +238,6 @@ export class Hud {
         info.lines.map((l) => `<p>${esc(l)}</p>`).join('') +
         info.bars.map((b) => `<div class="bar">${esc(b.label)}<span><b style="width:${Math.round(Math.min(1, Math.max(0, b.value)) * 100)}%"></b></span></div>`).join(''),
     );
-    const ask = g.focusPrompt();
-    if (prompt.textContent !== ask) prompt.textContent = ask;
   }
 
   private paintBubbles(): void {
@@ -328,9 +329,10 @@ export class Hud {
       title: 'Tidewick',
       render: () =>
         '<p class="sub">An island, a village that keeps its own hours, and the woods and waters around it. Click the view to take the mouse.</p><table>' +
-        k('W A S D', 'walk; hold <kbd>Shift</kbd> to run') + k('Space', 'jump; swim upward; rise when flying') + k('C', 'dive; sink when flying') + k('F', 'fly, or land') +
-        k('Left mouse', 'break the block you are aiming at (hold)') + k('Right mouse', 'place the held block; open doors and gates; talk and trade') +
-        k('1 to 9, wheel', 'choose from your belt') + k('E', 'your pack') + k('L', 'the village ledger: prices, stores, people') +
+        k('W A S D', 'walk; hold <kbd>Shift</kbd> to run') + k('Space', 'jump; swim upward; rise when flying') + k('C', 'dive; sink when flying') + k('F', 'fly, or land: forward goes where you look') +
+        k('Left mouse', 'break the block you are aiming at (hold)') + k('Right mouse', 'place the held block, or use what you are aiming at') +
+        k('E', 'use what you are aiming at: open a door or a gate, light a lantern, pick berries, talk, trade') +
+        k('1 to 9, wheel', 'choose from your belt') + k('I', 'your pack') + k('L', 'the village ledger: prices, stores, people') +
         k('K', 'wildlife: numbers of each kind over time') + k('T', 'almanac: pace of time, time of day, weather') +
         k('[ and ]', 'slow down or speed up time') + k('P', 'pause the world') + k('F3', 'frame and position readout') + k('Esc', 'close a panel, release the mouse') +
         '</table>',

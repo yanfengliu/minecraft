@@ -4,7 +4,7 @@ import { watchAttachments } from '../world/attach';
 import { B, doorState, isDoor } from '../world/blocks';
 import { dropOf, item } from '../world/items';
 import { type World, createFlatWorld } from '../world/world';
-import { type Aim, type Controls, Interaction, type InteractionHooks } from './interaction';
+import { type Aim, type Controls, Interaction, type InteractionHooks, useOf } from './interaction';
 import { Inventory, SLOTS } from './inventory';
 import { CREATURE_HEIGHT, pickCreature } from './pick';
 
@@ -90,6 +90,51 @@ describe('breaking, using and placing blocks', () => {
     act.update(1 / 60, controls([2], [2]), aimAt(10.5, 9.5, 10.5, GROUND + 0.5, 12.1), world, inv, hooks);
     expect(world.get(10, GROUND, 12)).toBe(doorState(0, false, true));
     expect(world.get(10, GROUND + 1, 12)).toBe(doorState(0, true, true));
+  });
+
+  it('uses what is aimed at when E is pressed, and never places a block with it', () => {
+    const pressE = (): Controls => ({ ...controls([]), hit: (code) => code === 'KeyE' });
+    const { world, inv, hooks } = scene();
+    world.set(10, GROUND, 12, doorState(0, false, false));
+    world.set(10, GROUND + 1, 12, doorState(0, true, false));
+    const act = new Interaction();
+    const door = aimAt(10.5, 9.5, 10.5, GROUND + 0.5, 12.1);
+    // A door: E opens it, both halves, and the prompt then offers to close it.
+    expect(useOf(world.get(10, GROUND, 12))).toBe('open the door');
+    act.update(1 / 60, pressE(), door, world, inv, hooks);
+    expect(world.get(10, GROUND, 12)).toBe(doorState(0, false, true));
+    expect(world.get(10, GROUND + 1, 12)).toBe(doorState(0, true, true));
+    expect(useOf(world.get(10, GROUND, 12))).toBe('close the door');
+
+    // A lantern is lit, and put out by the next press; a ripe bush is there to be picked, a bare one is not.
+    world.set(14, GROUND, 12, B.lantern);
+    const lantern = aimAt(14.5, 10.5, 14.5, GROUND + 0.3, 12.5);
+    expect(useOf(B.lantern)).toBe('light the lantern');
+    act.update(1 / 60, pressE(), lantern, world, inv, hooks);
+    expect(world.get(14, GROUND, 12)).toBe(B.lantern + 1);
+    expect(useOf(B.lantern + 1)).toBe('put out the lantern');
+    act.update(1 / 60, pressE(), lantern, world, inv, hooks);
+    expect(world.get(14, GROUND, 12)).toBe(B.lantern);
+    expect(useOf(B.berry_bush + 1)).toBe('pick the berries');
+    expect(useOf(B.berry_bush)).toBeNull();
+
+    // Somebody to talk to: whoever answers a right click answers E, and is asked before the block is.
+    let asked = 0;
+    act.update(1 / 60, pressE(), lantern, world, inv, { ...hooks, use: () => { asked++; return true; } });
+    expect(asked).toBe(1);
+    expect(world.get(14, GROUND, 12)).toBe(B.lantern);
+
+    // Plain stone with a block in the hand: a right click would set the block down. E does nothing.
+    inv.add(item('cobble').id, 5);
+    inv.selected = inv.slots.findIndex((slot) => slot?.item === item('cobble').id);
+    const ground = aimAt(20.5, 20.5, 20.5, GROUND - 0.5, 22.5);
+    expect(useOf(world.get(20, GROUND - 1, 22))).toBeNull();
+    act.update(1 / 60, pressE(), ground, world, inv, hooks);
+    expect(inv.count(item('cobble').id)).toBe(5);
+    expect(world.get(20, GROUND, 22)).toBe(B.air);
+    // And with a panel open the key is the panel's.
+    act.update(1 / 60, { ...pressE(), enabled: false }, lantern, world, inv, hooks);
+    expect(world.get(14, GROUND, 12)).toBe(B.lantern);
   });
 
   it('picks a ripe bush into the world, and into a pack only when it fits', () => {

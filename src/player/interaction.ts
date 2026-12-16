@@ -1,6 +1,6 @@
 // What the player does to blocks: aim, break (held left button, time by
-// hardness), place or use (right button). Orientation of placed blocks follows
-// where the player stands and what they clicked.
+// hardness), place or use (right button), or only use (E). Orientation of
+// placed blocks follows where the player stands and what they clicked.
 
 import {
   B, BLOCKS, FACING_STEP, REPLACEABLE, SOLID, WATER_LEVEL, bedState, doorIsOpen, doorState, gateState, isBed, isDoor,
@@ -17,7 +17,7 @@ export interface InteractionHooks {
   /** A block was broken by the player; `drop` is what it yields, if anything. */
   broke?(x: number, y: number, z: number, state: number, drop: { item: number; count: number } | null): void;
   placed?(x: number, y: number, z: number, state: number): void;
-  /** Give other systems first refusal on a right click (talking to a villager, say). Return true if handled. */
+  /** Give other systems first refusal on a right click or a press of E (talking to a villager, say). Return true if handled. */
   use?(hit: RayHit | null): boolean;
   /**
    * Something came off a block that stays where it is (berries off a bush): put `count` of `item`
@@ -56,6 +56,19 @@ function facingOf(yaw: number): number {
 }
 
 const litFamilies = new Set(['lantern', 'hanging_lantern', 'campfire']);
+
+/** What using this block would do, in words that finish "E to ...", or null if using it does nothing. */
+export function useOf(state: number): string | null {
+  if (isDoor(state)) return doorIsOpen(state) ? 'close the door' : 'open the door';
+  if (isGate(state)) return ((state - B.gate) & 1) === 0 ? 'open the gate' : 'close the gate';
+  const def = BLOCKS[state] as (typeof BLOCKS)[number];
+  if (litFamilies.has(def.family)) {
+    const what = def.family === 'campfire' ? 'fire' : 'lantern';
+    return def.variant ? `put out the ${what}` : `light the ${what}`;
+  }
+  if (state === B.berry_bush + 1) return 'pick the berries';
+  return null;
+}
 
 export class Interaction {
   target: RayHit | null = null;
@@ -107,6 +120,12 @@ export class Interaction {
       }
     }
 
+    // --- using with E ---
+    // The same as a right click on something that answers to one, and nothing else: E never places a block.
+    if (input.enabled && input.hit('KeyE')) {
+      if (hooks.use?.(t) || (t && this.useBlock(world, inv, t, hooks))) this.placeCooldown = 0.25;
+    }
+
     // --- hotbar selection ---
     // Not while a panel is open: the keys and the wheel are the panel's then. The wheel is taken either way,
     // so that what was turned over a panel does not move the belt when it closes.
@@ -148,7 +167,7 @@ export class Interaction {
     hooks.broke?.(t.x, t.y, t.z, state, drop);
   }
 
-  /** Right click on something that responds: doors, gates, lights, berry bushes. */
+  /** A right click, or E, on something that responds: doors, gates, lights, berry bushes. */
   private useBlock(world: World, inv: Inventory, t: RayHit, hooks: InteractionHooks): boolean {
     const s = t.state;
     if (isDoor(s)) {

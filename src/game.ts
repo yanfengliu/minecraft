@@ -5,7 +5,7 @@ import { Rng, rand3 } from './core/rng';
 import { Life } from './life';
 import type { Physics } from './physics';
 import { Input } from './player/input';
-import { Interaction, REACH } from './player/interaction';
+import { Interaction, REACH, useOf } from './player/interaction';
 import { Inventory } from './player/inventory';
 import { CREATURE_HEIGHT, pickCreature } from './player/pick';
 import { Player } from './player/player';
@@ -304,12 +304,15 @@ export class Game {
   focusPrompt(): string {
     const who = this.focus;
     const village = this.life.village;
-    if (!who || !village || (who.kind !== 'villager' && who.kind !== 'child')) return '';
-    return village.canTrade(who.id) ? 'Right-click to trade' : 'Right-click to talk';
+    if (who && village && (who.kind === 'villager' || who.kind === 'child')) return village.canTrade(who.id) ? 'E to trade' : 'E to talk';
+    // Nobody there: the block aimed at, if using it does anything.
+    const hit = this.interaction.target;
+    const use = hit && !who ? useOf(hit.state) : null;
+    return use ? `E to ${use}` : '';
   }
 
   /**
-   * Right-click on a villager: trade if they are serving, otherwise pass the time of day. Returns
+   * E or a right click on a villager: trade if they are serving, otherwise pass the time of day. Returns
    * whether there was anyone to greet. Who is under the crosshair is worked out afresh: the player
    * has turned since `focus` was last set, and a click must land on what they see now.
    */
