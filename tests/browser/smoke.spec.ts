@@ -1,4 +1,5 @@
-import { type Page, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { FULL, SOFTWARE, boot, endCleanly } from './harness';
 
 // The production build, in a real browser, on the GPU. These checks read what
 // was actually drawn and where the player actually is; a page that boots and
@@ -8,42 +9,7 @@ import { type Page, expect, test } from '@playwright/test';
 // fails on one unless ALLOW_SOFTWARE_GL=1 says this host has no GPU (the frame
 // time budget is then skipped).
 
-const SOFTWARE = process.env.ALLOW_SOFTWARE_GL === '1';
-
-// An island a third as wide: the same generator and renderer, a fraction of the load time. It is too
-// small to hold the village, so the tests that need one load the full island.
-const SMALL = '/?size=256';
-const FULL = '/';
-
-/** What the page of the test in hand has thrown or logged as an error. */
-let pageErrors: string[] = [];
-
-// Every test ends with a clean console, whatever else it was about: an exception in a frame handler
-// leaves the page drawing, and the test that provoked it would otherwise pass.
-test.afterEach(() => {
-  const errors = pageErrors;
-  pageErrors = [];
-  expect(errors, 'errors on the page during the test').toEqual([]);
-});
-
-async function boot(page: Page, url = SMALL): Promise<string[]> {
-  const errors: string[] = [];
-  pageErrors = errors;
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text().slice(0, 600));
-  });
-  await page.goto(url);
-  await page.waitForFunction(() => window.__tidewick?.ready === true, undefined, { timeout: 120_000 });
-  const error = await page.evaluate(() => window.__tidewick?.error ?? null);
-  expect(error, 'the game reported a boot error').toBeNull();
-  // The game's own loop must be running; then it is stopped, so that every second of game time in
-  // these tests is one the test asked for. Left running, it adds real time between a key press and
-  // the step that follows, and how much depends on how busy the machine is.
-  await page.waitForFunction(() => (window.__tidewick?.game?.fps ?? 0) > 0, undefined, { timeout: 30_000 });
-  await page.evaluate(() => window.__tidewick!.game!.stop());
-  return errors;
-}
+endCleanly();
 
 /** Mean colour of one row of the probe grid. */
 function rowMean(pixels: number[], row: number, cols: number): [number, number, number] {
