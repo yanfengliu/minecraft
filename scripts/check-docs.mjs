@@ -5,7 +5,7 @@
 //   - every relative Markdown link points at a file that exists
 //   - AGENTS.md still carries the generated fleet canon block, and CLAUDE.md is
 //     exactly the one-line pointer to it
-//   - the devlog summary exists and has dated lines
+//   - no devlog has come back (the fleet retired them; history is `git log`)
 //   - every lesson in the queue names the gate that will retire it
 //   - no tracked file breaks the fleet size limits (R23): 1 MiB for any file,
 //     512 KiB for a binary
@@ -52,14 +52,9 @@ for (const heading of ['## What this is', '## Gates', '## Invariants & boundarie
 const pointer = existsSync(join(root, 'CLAUDE.md')) ? readFileSync(join(root, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n') : null;
 if (pointer !== '@AGENTS.md\n') fail('CLAUDE.md must be exactly "@AGENTS.md" and a newline');
 
-// --- devlog -------------------------------------------------------------------
-const summaryPath = join(root, 'docs/devlog/summary.md');
-if (!existsSync(summaryPath)) fail('docs/devlog/summary.md is missing');
-else {
-  const summary = readFileSync(summaryPath, 'utf8');
-  if (!summary.startsWith('# Devlog Summary')) fail('docs/devlog/summary.md must start with "# Devlog Summary"');
-  if (!/^- \d{4}-\d{2}-\d{2}: /m.test(summary)) fail('docs/devlog/summary.md has no dated line');
-}
+// --- no devlog ----------------------------------------------------------------
+// The fleet retired devlogs on 2026-11-28: the history is the commit messages on main.
+if (existsSync(join(root, 'docs/devlog'))) fail('docs/devlog/ is retired: write the history in commit messages (git log --first-parent), not in a devlog');
 
 // --- lessons queue --------------------------------------------------------------
 const lessonsPath = join(root, 'docs/learning/lessons.md');

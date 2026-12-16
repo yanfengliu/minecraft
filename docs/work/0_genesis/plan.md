@@ -31,7 +31,7 @@ Dependencies and architecture calls the owner delegated are recorded in [the spe
 - Wildlife is visible, behaves by species and time of day, and the census shows populations that persist over simulated years in the headless soak.
 - Spilled water flows, pools and drains; sand and gravel fall and pile; a felled tree or undermined structure comes down as rigid bodies; dropped items can be picked up.
 - The frame rate holds 60 frames per second at 1280 x 720 on the development machine, measured through the debug interface.
-- Docs follow the fleet structure: AGENTS.md with the canon block, the spec, the devlog summary and detail, the lessons queue, and this work unit with its review rounds.
+- Docs follow the fleet structure: AGENTS.md with the canon block, the spec, the lessons queue, and this work unit with its review rounds. (The plan first named a devlog as well; the fleet retired devlogs on 2026-11-28 and this repo's was removed on 2026-12-16, its history kept by Git.)
 
 ## Implementation steps
 

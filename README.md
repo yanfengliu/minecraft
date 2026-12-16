@@ -12,7 +12,7 @@ Playable. You walk, jump, swim and fly (F) around a generated island with a moun
 - **Physics.** Spilt water flows, pools and conserves its volume; sand, gravel and snow fall and heap; a tree you cut or a wall you undermine comes down as rigid bodies; broken blocks drop as items you pick up by walking over them.
 - **Rendering.** A custom WebGL2 deferred renderer: four shadow cascades, baked sky and torch light, ambient occlusion, light shafts through mist, refractive and reflective water with caustics, bloom and filmic tone mapping. About 2 ms a frame at 1280 x 720 on the development machine (an RTX 4090) with everything running.
 
-Not there: sound, saving, any combat or survival pressure, and touch controls. Known rough edges are listed at the end of [the work plan](docs/work/0_genesis/plan.md); [the devlog](docs/devlog/summary.md) has the history.
+Not there: sound, saving, any combat or survival pressure, and touch controls. Known rough edges are listed at the end of [the work plan](docs/work/0_genesis/plan.md); `git log --first-parent` has the history.
 
 Add `?size=256` to the address for an island a third as wide that loads in a second (it is too small to hold the village), and `?seed=7` for a different one. `H` in the game lists the keys.
 

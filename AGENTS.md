@@ -10,7 +10,9 @@ Non-goals: multiplayer, a modding API, touch controls, survival combat, and any 
 
 The owner asked for a clean start here (2026-11-11). This repo does not build on `../voxel` or `../civ-engine`, and where a fleet habit or sibling code holds the work back, say so, use judgement, and record the call in [the design's decisions](docs/design/spec.md#10-decisions).
 
-Session start: read `docs/learning/lessons.md`, the section map of [docs/design/spec.md](docs/design/spec.md), and the newest lines of `docs/devlog/summary.md`. Open work and its status live in `docs/work/`.
+Session start: read `docs/learning/lessons.md`, the section map of [docs/design/spec.md](docs/design/spec.md), and the recent history with `git log --first-parent`. Open work and its status live in `docs/work/`.
+
+The fleet block below was generated on 2026-11-11 and is not refreshed, because this repo is not in the fleet's sync list. Where it and `../fleet/FLEET.md` differ, FLEET.md is right: notably, all work is done on `main` in the primary checkout with no worktrees or side branches, and there is no devlog. Delete this paragraph once the block is synced.
 
 <!-- FLEET-CANON:BEGIN sha=7f2f32ea7a5c generated from ../fleet/FLEET.md by `npm run sync-canon` — do not edit inside this block; this repo's own rules go in docs/policies/local-rules.md -->
 ## Fleet constitution
@@ -58,11 +60,11 @@ The designated coordinator reads `../fleet/docs/skills/coordinator.md` before pl
 
 ## Gates
 
-Toolchain: Node 24, pinned in `.nvmrc`. `npm run verify` runs every gate below in order and must pass before any commit that touches code.
+Toolchain: Node 24, pinned in `.nvmrc`. `npm run verify` runs every gate below in order and must pass on the tree you push; a commit on the way runs the fast checks that bear on it and says which heavy gates it skipped.
 
 - `npm run typecheck` — strict `tsc` over `src` (DOM types) and over the configs and browser tests (Node types).
 - `npm run lint` — ESLint with zero warnings allowed.
-- `npm test` — Vitest over `src/**/*.test.ts`: unit and property tests, and headless simulation soaks that run in-game weeks. Each simulation soaks on a small fixture of its own; `src/life.test.ts` runs the village and the wildlife together on the island the game generates, which is where a limit tuned on a fixture shows.
+- `npm test` — Vitest over `src/**/*.test.ts`: unit and property tests, and headless simulation soaks that run in-game weeks.
 - `npm run docs:check` — Markdown links resolve, the fleet doc shape holds, every queued lesson names its gate, no file breaks the size limits.
 - `npm run test:browser` — builds, serves the production build and drives it in Chromium on the GPU. It fails on a software renderer unless `ALLOW_SOFTWARE_GL=1` says the host has none.
 
