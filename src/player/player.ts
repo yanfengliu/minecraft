@@ -133,9 +133,29 @@ export class Player {
       // Down is C and only C. It was Control as well, and Control with W, flying down and forward, is the
       // browser's own shortcut for closing the tab, which a page cannot stop.
       const up = (input.down('Space') ? 1 : 0) - (input.down('KeyC') ? 1 : 0);
-      this.vx = approach(this.vx, wx * speed, 120 * dt);
-      this.vz = approach(this.vz, wz * speed, 120 * dt);
-      this.vy = approach(this.vy, up * speed, 120 * dt);
+      // Forward and back go where the eyes point, up and down as well as along. (They used to keep level
+      // whatever the pitch, so flying at something seen below meant holding C and W together.) The side
+      // keys stay level, and Space and C still rise and sink straight.
+      const cp = Math.cos(this.pitch);
+      let fx = sy * cp * fwd + cyw * side;
+      let fy = Math.sin(this.pitch) * fwd + up;
+      let fz = cyw * cp * fwd - sy * side;
+      const fl = Math.hypot(fx, fy, fz);
+      if (fl > 1) {
+        fx /= fl;
+        fy /= fl;
+        fz /= fl;
+      }
+      // The velocity is brought to that as one vector, so the path is straight from the first step: axis by
+      // axis the smaller part arrived first, and a climb began steeper than it went on.
+      const ax = fx * speed - this.vx;
+      const ay = fy * speed - this.vy;
+      const az = fz * speed - this.vz;
+      const al = Math.hypot(ax, ay, az);
+      const k = al > 120 * dt ? (120 * dt) / al : 1;
+      this.vx += ax * k;
+      this.vy += ay * k;
+      this.vz += az * k;
     } else if (climbing) {
       this.vx = approach(this.vx, wx * 2.2, 40 * dt);
       this.vz = approach(this.vz, wz * 2.2, 40 * dt);
