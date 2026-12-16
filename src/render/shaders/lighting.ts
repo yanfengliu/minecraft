@@ -35,7 +35,7 @@ float shadowTap(int c, vec3 world, vec3 n, float ndl, float spin) {
 float keyShadow(vec3 world, vec3 n, float ndl, float viewDist, vec2 px) {
   if (viewDist >= uShadowSplit.w) return 1.0;
   int c = viewDist < uShadowSplit.x ? 0 : viewDist < uShadowSplit.y ? 1 : viewDist < uShadowSplit.z ? 2 : 3;
-  float spin = ign(px + 7.0 * uMisc.y) * TAU;
+  float spin = ign(px) * TAU;
   float s = shadowTap(c, world, n, ndl, spin);
   float far = uShadowSplit[c];
   float t = smoothstep(far * 0.88, far, viewDist);

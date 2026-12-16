@@ -264,7 +264,7 @@ void main() {
   vec3 refl = skyColor(R) * mix(0.35, 1.0, sky);
   float hit = 0.0;
   if (top && distFade > 0.0) {
-    vec3 traced = traceReflection(vWorld, R, ign(gl_FragCoord.xy + 5.0 * uMisc.y), hit);
+    vec3 traced = traceReflection(vWorld, R, ign(gl_FragCoord.xy), hit);
     refl = mix(refl, traced, hit * distFade);
   }
 

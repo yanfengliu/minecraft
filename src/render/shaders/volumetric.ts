@@ -39,7 +39,7 @@ void main() {
   vec3 dir = ray / max(dist, 1e-4);
   float reach = min(dist, min(uShadowSplit.w, RANGE));
   float dt = reach / float(STEPS);
-  float t = dt * fract(ign(gl_FragCoord.xy) + uMisc.y * 0.618034);
+  float t = dt * ign(gl_FragCoord.xy);
   float sigma0 = uFog.a + 0.0005 + uWeather.x * 0.0007;
   // Cloud shadow changes slowly over the marched stretch: two lookups, blended along the ray.
   float cloud0 = cloudShadow(eye);
