@@ -4,6 +4,7 @@ import { DAY_SECONDS } from '../clock';
 import { FIXTURE } from './fixture';
 import { WILD_KINDS } from './species';
 import { NO_ANIMALS, makeRig } from './testkit';
+import type { Animal } from './types';
 
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
@@ -53,6 +54,51 @@ describe('finding and taking game', () => {
     const second = findAnimal(128, 128, 400, ['deer']) as EntityView;
     expect(second).not.toBe(first);
     expect(second.anim).not.toBe('dead');
+  });
+
+  it('a hunter is shown neither the young nor a mother with young at heel', () => {
+    // The first week of spring: fawns and piglets at heel.
+    const rig = makeRig({ ...only({ deer: 12, boar: 8 }), startDay: 0 });
+    rig.days(4.2);
+    const { findAnimal } = rig.eco.wildlife;
+    const game = rig.living().map((v) => v as unknown as Animal);
+    const young = game.filter((a) => a.mother !== null);
+    const mothers = game.filter((a) => a.young > 0);
+    expect(young.length).toBeGreaterThan(3);
+    expect(mothers.length).toBeGreaterThan(1);
+    const fair = game.filter((a) => a.mother === null && a.young === 0);
+    expect(fair.length).toBeGreaterThan(3);
+    // Standing over each of them in turn, the hunter is shown the nearest animal that is neither.
+    for (const a of [...young, ...mothers]) {
+      let nearest: Animal | null = null;
+      let best = 40;
+      for (const f of fair) {
+        const d = Math.hypot(f.x - a.x, f.z - a.z);
+        if (d < best) {
+          best = d;
+          nearest = f;
+        }
+      }
+      expect(findAnimal(a.x, a.z, 40, ['deer', 'boar'])).toBe(nearest);
+    }
+  });
+
+  it('a kind that has grown scarce is left alone, and the others are still hunted', () => {
+    // Summer: nothing is born to make the numbers up while the deer are taken.
+    const rig = makeRig({ ...only({ deer: 12, boar: 6 }), startDay: 8 });
+    rig.days(0.05);
+    const { findAnimal, harvest } = rig.eco.wildlife;
+    const cap = rig.row('deer').cap;
+    expect(cap).toBeGreaterThanOrEqual(12);
+    let taken = 0;
+    for (let v = findAnimal(128, 128, 400, ['deer']); v; v = findAnimal(128, 128, 400, ['deer'])) {
+      expect(harvest(v.id)).not.toBeNull();
+      expect(++taken).toBeLessThan(12);
+    }
+    // The hunter stopped being shown deer at two fifths of what the country carries, with deer still there.
+    expect(rig.count('deer')).toBe(Math.ceil(0.4 * cap) - 1);
+    expect(rig.count('deer')).toBeGreaterThan(2);
+    expect(findAnimal(128, 128, 400, ['deer', 'boar'])?.kind).toBe('boar');
   });
 
   it('a rabbit down its burrow is not there to be found, and is again when it comes up', () => {

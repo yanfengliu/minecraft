@@ -68,7 +68,12 @@ export interface InspectInfo {
 
 /** Implemented by the wildlife simulation; used by hunters and fishers. */
 export interface WildlifeApi {
-  /** Nearest living wild animal of one of these kinds within `radius` blocks, or null. */
+  /**
+   * The nearest wild animal of one of these kinds within `radius` blocks that
+   * a hunter would take, or null: not one that has gone to ground, not the
+   * young nor a mother with young at heel, and nothing of a kind that has
+   * grown scarce.
+   */
   findAnimal(x: number, z: number, radius: number, kinds: readonly EntityKind[]): EntityView | null;
   /**
    * Bring an animal down from a distance, as an arrow from (fromX, fromZ) does.

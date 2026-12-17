@@ -118,6 +118,8 @@ const CLOCK_SET = 5;
 const SHOT_LIES = 240;
 /** Seconds a body the hunter has taken is still seen before it is gone. */
 const CARRIED_OFF = 4;
+/** A hunter leaves alone a kind of animal that has fallen below this share of what the country carries. */
+const SCARCE = 0.4;
 
 export class EcoSim {
   /** Every wild animal to draw: the living, and the dead for the moments before they are cleared away. */
@@ -150,10 +152,25 @@ export class EcoSim {
         let mask = 0;
         for (const kind of kinds) {
           const k = kindIndex(kind);
-          if (k >= 0) mask |= 1 << k;
+          // A kind that has grown scarce is left to recover.
+          if (k >= 0 && (e.count[k] as number) >= SCARCE * (e.cap[k] as number)) mask |= 1 << k;
         }
-        // Not a rabbit down its burrow: the hunter cannot reach what is underground.
-        return mask === 0 ? null : e.hash.nearest(x, z, radius, mask, null, ST_HIDE);
+        if (mask === 0) return null;
+        const n = e.hash.collect(x, z, radius, mask, e.found);
+        let best: Animal | null = null;
+        let bestD = Infinity;
+        for (let i = 0; i < n; i++) {
+          const a = e.found[i] as Animal;
+          // Not a rabbit down its burrow (the hunter cannot reach what is underground), and neither the young
+          // nor a mother with young at heel.
+          if (a.state === ST_HIDE || a.mother !== null || a.young > 0) continue;
+          const d = (a.x - x) * (a.x - x) + (a.z - z) * (a.z - z);
+          if (d < bestD) {
+            bestD = d;
+            best = a;
+          }
+        }
+        return best;
       },
       shoot: (id, fromX, fromZ) => {
         const a = e.byId.get(id);
