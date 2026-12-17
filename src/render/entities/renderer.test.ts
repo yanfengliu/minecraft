@@ -291,6 +291,27 @@ describe('the creature renderer', () => {
     }
   });
 
+  it('lays no creature that lives on the ground into it, whatever it is doing, dead ones on their side included', () => {
+    // A carcass was rolled onto its side about its feet and lifted a fixed hand's breadth, which left the bigger
+    // beasts half in the ground. (Hawks and owls are left out of the poses they hold on a perch, whose tails hang
+    // below their feet; a fish is always in water.)
+    const grounded: Record<string, readonly AnimState[]> = {
+      sheep: [], cow: [], deer: [], rabbit: [], fox: [], wolf: [], boar: [], squirrel: [], ibex: [],
+      chicken: [], songbird: [], crow: [], gull: [], duck: [], heron: [],
+    };
+    for (const [kind, own] of Object.entries(grounded)) {
+      for (const anim of ['idle', 'walk', 'run', 'eat', 'sleep', 'dead', ...own] as const) {
+        for (const t of [0, 0.4]) {
+          const low = Math.min(...animal(kind as EntityView['kind'], 1, anim, t).map((b) => b.low));
+          expect(low, `${kind} ${anim} at ${t}`).toBeGreaterThan(AT.y - 0.05);
+        }
+      }
+    }
+    for (const kind of ['hawk', 'owl'] as const) {
+      for (const anim of ['eat', 'dead'] as const) expect(Math.min(...animal(kind, 1, anim).map((b) => b.low)), `${kind} ${anim}`).toBeGreaterThan(AT.y - 0.05);
+    }
+  });
+
   it('draws the young of a kind without what marks its male, and the grown male with it', () => {
     for (const kind of ['deer', 'ibex'] as const) {
       const hind = animal(kind, 2, 'idle').length;

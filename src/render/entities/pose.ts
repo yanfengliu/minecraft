@@ -76,9 +76,11 @@ function headOnTipped(r: Float32Array, at: number, tip: number, yaw: number, nod
 /**
  * Fill `out` for one creature. `t` is its animation clock in seconds, `seed`
  * staggers idle motion between individuals, `legs` is the model's leg length
- * in metres at scale 1.
+ * and `girth` half the width of its body, both in metres at scale 1. A body
+ * rolled onto its side is lifted by its girth, so that it lies on the ground
+ * and not half in it.
  */
-export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: number, legs: number, out: Pose): void {
+export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: number, legs: number, girth: number, out: Pose): void {
   const r = out.rot;
   r.fill(0);
   out.lift = out.shift = out.pitch = out.roll = out.turn = 0;
@@ -192,6 +194,7 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
         break;
       case 'dead':
         out.roll = Math.PI / 2;
+        out.lift = girth;
         break;
       case 'walk':
       case 'run': {
@@ -268,6 +271,7 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
       case 'dead':
         fold();
         out.roll = Math.PI / 2;
+        out.lift = girth;
         break;
       case 'walk':
         fold();
@@ -323,6 +327,7 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
         break;
       case 'dead':
         out.roll = Math.PI / 2;
+        out.lift = girth;
         break;
       default:
         // Birds look about in quick jerks.
@@ -383,7 +388,7 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
       break;
     case 'dead':
       out.roll = Math.PI / 2;
-      out.lift = 0.12;
+      out.lift = girth;
       break;
     case 'swim':
       r[LEG_FL] = s(t * 6) * 0.6;

@@ -188,8 +188,12 @@ export class EntityRenderer {
     }
     const pose = this.pose;
     let legs = 0;
-    for (const p of model.parts) if (p.channel.startsWith('leg')) legs = Math.max(legs, p.h * PX);
-    computePose(v.kind, v.anim, v.animTime, v.id, legs, pose);
+    let girth = 0;
+    for (const p of model.parts) {
+      if (p.channel.startsWith('leg')) legs = Math.max(legs, p.h * PX);
+      else if (p.channel === 'body') girth = Math.max(girth, (p.w * PX) / 2);
+    }
+    computePose(v.kind, v.anim, v.animTime, v.id, legs, girth, pose);
 
     // Root: place, turn to heading, then the pose's whole-body tip and roll, in model pixels.
     const yaw = s.yaw + pose.turn;
