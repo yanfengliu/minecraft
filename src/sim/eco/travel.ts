@@ -27,6 +27,11 @@ const QUARRY_DRIFT = 8;
 const GOAL_REACH = 4;
 /** How far an animal shut in where it stands will push through to open ground. */
 const BREAK_OUT = 6;
+/** Seconds a walker gives a berth to the place where a person frightened it: two hours of the day. */
+export const SHY_FOR = 120;
+/** How much wider than the distance it runs from people at that berth is, and how far outside it a walker goes round. */
+const BERTH_OVER = 4;
+const ROUND_BY = 4;
 /** How far beyond the edge of ground it should keep off an animal comes out of it. */
 const OUT_CLEAR = 3;
 /** Which way round, in sixths of a circle from straight outward, the next way out is tried after one turned out shut. */
@@ -91,6 +96,55 @@ export function travelTo(e: Eco, a: Animal, gx: number, gz: number, speed: numbe
     if (a.bold) return false;
   }
   return routeTo(e, a, gx, gz, speed, reach);
+}
+
+/** True while a place is too near where a person frightened this animal a little while ago for it to go there. */
+export function keptOff(e: Eco, a: Animal, x: number, z: number): boolean {
+  if (a.shyUntil <= e.now || a.bold) return false;
+  const r = a.sp.flight + BERTH_OVER;
+  return (x - a.shyX) * (x - a.shyX) + (z - a.shyZ) * (z - a.shyZ) < r * r;
+}
+
+/**
+ * As `travelTo`, for a walker that keeps clear of people. Where one frightened
+ * it a little while ago is given a berth: if that place lies on its way it
+ * goes round, a leg at a time, so it may report itself arrived when it is only
+ * round the corner. The caller goes by how far it still is from where it is
+ * going, and sends it on. A place that is itself too near (`keptOff`) it does
+ * not set out for: `failed`, as for one that cannot be reached. Sent straight
+ * there instead, it would walk back into whoever is working in its way and
+ * run off again, for as long as they stayed.
+ */
+export function travelClear(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach = 0.6): boolean {
+  if (a.shyUntil <= e.now || a.bold) return travelTo(e, a, gx, gz, speed, reach);
+  if (keptOff(e, a, gx, gz)) {
+    halt(a);
+    a.arrived = false;
+    a.failed = true;
+    return false;
+  }
+  const dx = gx - a.x;
+  const dz = gz - a.z;
+  const len2 = dx * dx + dz * dz;
+  // How far along the way the place is passed: behind it, or beyond where it is going, and there is nothing to go round.
+  const t = len2 < 1 ? 0 : ((a.shyX - a.x) * dx + (a.shyZ - a.z) * dz) / len2;
+  if (t <= 0 || t >= 1) return travelTo(e, a, gx, gz, speed, reach);
+  let nx = a.x + dx * t - a.shyX;
+  let nz = a.z + dz * t - a.shyZ;
+  const off = Math.sqrt(nx * nx + nz * nz);
+  const r = a.sp.flight + BERTH_OVER;
+  if (off >= r) return travelTo(e, a, gx, gz, speed, reach);
+  if (off < 0.01) {
+    // Dead ahead: either side will do.
+    const len = Math.sqrt(len2);
+    nx = -dz / len;
+    nz = dx / len;
+  } else {
+    nx /= off;
+    nz /= off;
+  }
+  // Out to the side its way already passes on, clear of the berth; from there it looks again.
+  return travelTo(e, a, a.shyX + nx * (r + ROUND_BY), a.shyZ + nz * (r + ROUND_BY), speed, 3);
 }
 
 /**

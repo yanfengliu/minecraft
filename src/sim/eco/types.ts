@@ -206,6 +206,10 @@ export class Animal implements EntityView {
   shutX = 0;
   shutZ = 0;
   shutUntil = 0;
+  /** Where a person last frightened it, and the clock time until which it gives that place a berth. */
+  shyX = 0;
+  shyZ = 0;
+  shyUntil = 0;
   /** A goal no route could be found to, and the clock time until which it is not asked for again. */
   noWayX = 0;
   noWayZ = 0;

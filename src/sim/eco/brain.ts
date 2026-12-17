@@ -10,10 +10,10 @@ import { birth, grow, kill } from './population';
 import { GT_BAND, GT_WARREN, GULL, WATCHFUL } from './species';
 import type { Eco } from './state';
 import { FOOD } from './terrain';
-import { pursue } from './travel';
+import { SHY_FOR, pursue } from './travel';
 import {
   type Animal, DIED_AGE, DIED_HUNGER, type Group, MODE_FLY, MODE_STILL, MODE_WALK, ST_FLEE, ST_FOLLOW, ST_HIDE, ST_REST,
-  ST_ROOST, ST_SLEEP, WHY_MOTHER, WHY_PREDATOR,
+  ST_ROOST, ST_SLEEP, WHY_MOTHER, WHY_PERSON, WHY_PREDATOR,
 } from './types';
 
 /**
@@ -49,6 +49,9 @@ function notices(e: Eco, p: Animal): boolean {
   const t = n >= MANY ? 1 : n <= FEW ? 0 : (n - FEW) / (MANY - FEW);
   return e.rng.chance(NOTICE_FEW + (NOTICE_MANY - NOTICE_FEW) * t);
 }
+
+/** Seconds that food an animal could not get to is left alone, by it and by every other: ten hours of the day. */
+const OUT_OF_REACH_FOR = 600;
 
 /** Offsets of the 5 x 5 block around a cell, nearest first, as (dx, dz) pairs. */
 const RING: number[] = [];
@@ -137,6 +140,8 @@ export function runSpeed(e: Eco, a: Animal): number {
 
 /** The turns from straight away, in radians, that an animal running for the heights weighs. */
 const UPHILL = [-1.1, -0.55, 0, 0.55, 1.1];
+/** Headings a frightened animal weighs when it runs from a person, as turns off straight away from them. */
+const ASIDE = [0, 0.6, -0.6, 1.2, -1.2];
 
 /** Tell an animal that there is danger at (x, z): a hunter, or a person. It reacts at once. */
 export function alarm(e: Eco, a: Animal, x: number, z: number, why: number): void {
@@ -188,11 +193,34 @@ export function scare(e: Eco, hunter: Animal, running: boolean): void {
   }
 }
 
-/** Run from (fx, fz). */
+/**
+ * Run from (fx, fz). From a person, it also remembers where that was: for a
+ * while it gives the place a berth (`travelClear`), and does not walk back
+ * into whoever is working there.
+ */
 export function fleeFrom(e: Eco, a: Animal, fx: number, fz: number, why: number): void {
   const away = Math.atan2(a.x - fx, a.z - fz);
   let ang = away + e.rng.range(-0.5, 0.5);
   const dist = a.sp.flight * 1.5 + 10;
+  if (why === WHY_PERSON) {
+    a.shyX = fx;
+    a.shyZ = fz;
+    a.shyUntil = e.now + SHY_FOR;
+  }
+  if (why === WHY_PERSON && !a.sp.crags) {
+    // Straight away from one person may be straight at the next: of the ways that lead off, it takes the one
+    // that ends farthest from anybody. (Ground it keeps off needs no weighing here: no step is taken onto it.)
+    let best = -Infinity;
+    for (const turn of ASIDE) {
+      const tx = a.x + Math.sin(away + turn) * dist;
+      const tz = a.z + Math.cos(away + turn) * dist;
+      // Nobody within a long run is as good as nobody at all: with the village far off it goes straight away.
+      const clear = Math.min(e.clearOfPeople(tx, tz), dist * 2) - Math.abs(turn) * 2;
+      if (clear <= best) continue;
+      best = clear;
+      ang = away + turn + e.rng.range(-0.25, 0.25);
+    }
+  }
   if (a.sp.crags) {
     // An ibex makes for the heights: of the ways that lead off from the danger, the one that ends highest.
     const map = e.trails.map;
@@ -218,10 +246,35 @@ export function fleeFrom(e: Eco, a: Animal, fx: number, fz: number, why: number)
   wait(e, a, 0.6);
 }
 
+/** True while the food in this cell is being left alone because something could not get to it. */
+function passedOver(e: Eco, x: number, y: number, z: number): boolean {
+  if (e.outOfReach.size === 0) return false;
+  const until = e.outOfReach.get((y * e.world.sz + z) * e.world.sx + x);
+  return until !== undefined && until > e.now;
+}
+
+/**
+ * The animal is not going on to the food it had chosen. If that is because
+ * it could not get to it (a mushroom under boughs too low to stand beneath,
+ * grass behind a wall), nothing looks at that food again for a while: it is
+ * still the nearest thing to eat, and the animal would otherwise set out for
+ * it again and again until it starved beside it.
+ */
+export function passOver(e: Eco, a: Animal): void {
+  a.hasFood = false;
+  if (a.failed) e.outOfReach.set((a.foodY * e.world.sz + a.foodZ) * e.world.sx + a.foodX, e.now + OUT_OF_REACH_FOR);
+}
+
+/** Once an hour: forget the food that has been left alone long enough. */
+export function forgetOutOfReach(e: Eco): void {
+  for (const [cell, until] of e.outOfReach) if (until <= e.now) e.outOfReach.delete(cell);
+}
+
 /**
  * Look for something to eat: first the cells within two blocks, nearest first,
  * then a few glances farther off across open ground. Leaves the cell in the
- * animal's `food` fields.
+ * animal's `food` fields. Food that could not be got to a little while ago is
+ * not seen.
  */
 export function findFood(e: Eco, a: Animal, diet: number): boolean {
   const w = e.world;
@@ -243,6 +296,7 @@ export function findFood(e: Eco, a: Animal, diet: number): boolean {
       s = w.get(x, y, z);
       if (!(FOOD[s] & diet)) continue;
     }
+    if (passedOver(e, x, y, z)) continue;
     a.foodX = x;
     a.foodY = y;
     a.foodZ = z;
@@ -252,7 +306,7 @@ export function findFood(e: Eco, a: Animal, diet: number): boolean {
     const x = a.cx + ((flip >>> (4 + i * 4)) & 15) - 8;
     const z = a.cz + e.rng.intRange(-8, 8);
     const y = w.height(x, z);
-    if (y - cy > 3 || cy - y > 3 || !(FOOD[w.get(x, y, z)] & diet)) continue;
+    if (y - cy > 3 || cy - y > 3 || !(FOOD[w.get(x, y, z)] & diet) || passedOver(e, x, y, z)) continue;
     a.foodX = x;
     a.foodY = y;
     a.foodZ = z;

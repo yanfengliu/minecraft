@@ -8,14 +8,14 @@
 
 import { B } from '../../world/blocks';
 import { standCellNear } from '../../world/walk';
-import { alarmGroup, eatFood, findFood, fleeFrom, followMother, runSpeed, wait } from './brain';
+import { alarmGroup, eatFood, findFood, fleeFrom, followMother, passOver, runSpeed, wait } from './brain';
 import { comeDown, goUp } from './climbing';
 import { WALK_OPT, footingOk, halt, unstick, walkTo } from './motion';
 import { changeGroup, courting, readyMale, suitFailed } from './population';
 import { H_MEADOW } from './country';
 import { GT_WARREN } from './species';
 import type { Eco } from './state';
-import { travelTo, underWay } from './travel';
+import { travelClear, travelTo, underWay } from './travel';
 import {
   type Animal, GM_ALARM, GM_FEED, GM_SHELTER, GM_SLEEP, type Group, MODE_CLIMB, MODE_STILL, MODE_WALK, ST_COURT, ST_EAT, ST_FLEE, ST_HIDE,
   ST_IDLE, ST_REST, ST_SEEK, ST_SLEEP, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY, WHY_FED, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER,
@@ -260,7 +260,7 @@ function feed(e: Eco, a: Animal, g: Group): void {
       scatter(e, g.ax, g.az, range * 0.6);
       a.state = ST_TRAVEL;
       a.why = WHY_BAND;
-      travelTo(e, a, e.spot.x, e.spot.z, d2 > 2500 ? sp.walk * 2.4 : sp.walk * 1.5, 1.5);
+      travelClear(e, a, e.spot.x, e.spot.z, d2 > 2500 ? sp.walk * 2.4 : sp.walk * 1.5, 1.5);
       if (a.failed) g.misses += 2;
     }
     wait(e, a, underWay(a) ? ON_THE_WAY : 2);
@@ -277,7 +277,7 @@ function feed(e: Eco, a: Animal, g: Group): void {
         beginEating(e, a);
         return;
       }
-      a.hasFood = false;
+      passOver(e, a);
     }
     if (findFood(e, a, sp.diet)) {
       a.state = ST_SEEK;
@@ -291,7 +291,7 @@ function feed(e: Eco, a: Animal, g: Group): void {
         beginEating(e, a);
         return;
       }
-      a.hasFood = false;
+      passOver(e, a);
     }
     const rooting = sp.mast > 0 && a.mode === MODE_STILL && onMast(e, a) && e.rng.chance(0.6);
     // A squirrel with mast under its feet has not come up short: its drey need range no wider.
@@ -365,7 +365,7 @@ function layUp(e: Eco, a: Animal, g: Group, reason = WHY_NONE): void {
     if (a.state !== ST_TRAVEL || !underWay(a)) {
       a.state = ST_TRAVEL;
       a.why = why;
-      travelTo(e, a, tx, tz, d2 > 2500 ? a.sp.walk * 2.4 : a.sp.walk * 1.5, warren ? 0.7 : 2);
+      travelClear(e, a, tx, tz, d2 > 2500 ? a.sp.walk * 2.4 : a.sp.walk * 1.5, warren ? 0.7 : 2);
       // A lying-up place that cannot be reached is no use: the group will choose another.
       if (a.failed && d2 > 400) g.hasCover = false;
       if (a.failed) {

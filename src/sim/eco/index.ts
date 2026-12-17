@@ -12,9 +12,10 @@
 import type { Area, EntityKind, EntityView, InspectInfo, SimContext, WildlifeApi } from '../api';
 import { tendMast, updateBand } from './bands';
 import { thinkBird } from './birds';
-import { alarmGroup, needs, wait } from './brain';
+import { alarmGroup, forgetOutOfReach, needs, wait } from './brain';
 import { updateFlock } from './flock';
-import { thinkFox, updateDen } from './fox';
+import { updateDen } from './dens';
+import { thinkFox } from './fox';
 import type { PlantCover } from './flora';
 import { thinkGrazer } from './grazers';
 import { STRIDE } from './habitat';
@@ -270,6 +271,7 @@ export class EcoSim {
     const e = this.e;
     tendWaters(e);
     tendMast(e);
+    forgetOutOfReach(e);
 
     // Groups that have emptied are dropped here rather than in the tick, where the list is being walked.
     const groups = e.groups;

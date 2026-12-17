@@ -40,6 +40,8 @@ export class Eco {
   readonly byId = new Map<number, Animal>();
   /** Animals to drop from `animals` at the end of this tick. */
   readonly leaving: Animal[] = [];
+  /** Food an animal set out for and could not get to, by cell, and the time until which nothing tries for it again. */
+  readonly outOfReach = new Map<number, number>();
   nextId = 100000;
   nextGroup = 1;
 
@@ -232,6 +234,23 @@ export class Eco {
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) this.peopleStamp[j * this.hashNx + i] = this.peopleEpoch;
     }
+  }
+
+  /** How far a place is from the nearest person, villager or player, height aside; Infinity with nobody about. */
+  clearOfPeople(x: number, z: number): number {
+    let best = Infinity;
+    const people = this.people;
+    for (let p = 0; p < people.length; p++) {
+      const q = people[p] as EntityView;
+      const d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z);
+      if (d < best) best = d;
+    }
+    const player = this.ctx.player;
+    if (player) {
+      const d = (player.x - x) * (player.x - x) + (player.z - z) * (player.z - z);
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
   }
 
   /**

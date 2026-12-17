@@ -3,7 +3,7 @@
 
 import { followMother, wait } from './brain';
 import { halt } from './motion';
-import { travelTo, underWay } from './travel';
+import { keptOff, travelClear, underWay } from './travel';
 import { ACT_SLEEP } from './species';
 import type { Eco } from './state';
 import {
@@ -36,11 +36,12 @@ export function denRest(e: Eco, a: Animal, sleepy: boolean, why: number): void {
   const tz = g.hz + Math.cos(a.id * 2.4) * (1 + (a.id % 3));
   const dx = tx - a.x;
   const dz = tz - a.z;
-  if (dx * dx + dz * dz > 9 && !(a.failed && a.state === ST_TRAVEL)) {
+  // With people by the den it lies up where it is until they have gone, and does not keep trying the door.
+  if (dx * dx + dz * dz > 9 && !(a.failed && a.state === ST_TRAVEL) && !keptOff(e, a, tx, tz)) {
     if (a.state !== ST_TRAVEL || !underWay(a)) {
       a.state = ST_TRAVEL;
       a.why = why;
-      travelTo(e, a, tx, tz, a.sp.walk * 1.6, 1.5);
+      travelClear(e, a, tx, tz, a.sp.walk * 1.6, 1.5);
     }
     wait(e, a, 4);
     return;

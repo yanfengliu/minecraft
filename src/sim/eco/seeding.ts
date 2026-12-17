@@ -9,7 +9,7 @@ import { standCellNear, standHeight } from '../../world/walk';
 import { mastCapacity } from './bands';
 import { takeOff } from './birds';
 import { treeFoot } from './climbing';
-import { denSite } from './fox';
+import { denSite } from './dens';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { addAnimal, addGroup } from './population';
