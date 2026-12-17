@@ -3,12 +3,15 @@
 // wheeling over the coast, each in a new place it flies to together. A flock
 // breeds, divides when it grows too large, and, if it is one of the songbird
 // flocks that winter in the south, leaves in late autumn and returns in spring.
+// Ducks are a flock on the water, a raft: it divides as the others do, the new
+// raft taking the fresh water with most room on it, and a duck left on its own
+// goes and joins another raft.
 
 import { clamp } from '../../core/math';
 import { takeOff, transit, wake, wheel } from './birds';
-import { H_MEADOW, H_SEA, H_SHORE, H_WOOD, type Spot } from './habitat';
+import { H_MEADOW, H_SEA, H_SHORE, H_WOOD, type Spot, type WaterBody } from './habitat';
 import { addGroup, bury, closeGroup, pairUp } from './population';
-import { ACT_SLEEP, CROW, DUCK, GULL, SONGBIRD } from './species';
+import { ACT_SLEEP, CROW, DUCK, GULL, SONGBIRD, type Species } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
 import {
@@ -18,6 +21,10 @@ import {
 
 /** How near the goal the flock's centre must come before it starts to land. */
 const ARRIVE = 9;
+/** The least fresh water, in columns, that ducks will settle on. */
+export const POND_MIN = 60;
+/** A duck joining a raft is one of it once it is on the water this near the middle of them. */
+const JOIN_WITHIN = 20;
 /** Chance that a bird gone south does not come back. */
 const PASSAGE_LOSS = 0.1;
 
@@ -98,7 +105,7 @@ function duckActivity(e: Eco, g: Group): void {
   // No pleasure flights while there are ducklings to mind.
   if (!ducklings && e.rng.chance(0.15)) {
     // A flight: to other fresh water if there is any, else out over the country and back.
-    const fresh = h.bodies.filter((b) => !b.sea && b !== body && b.area >= 60);
+    const fresh = h.bodies.filter((b) => !b.sea && b !== body && b.area >= POND_MIN);
     if (fresh.length > 0 && e.rng.chance(0.5)) {
       g.body = fresh[e.rng.int(fresh.length)] as typeof body;
       h.pointIn(g.body, e.rng, spot);
@@ -242,6 +249,59 @@ export function updateFlock(e: Eco, g: Group): void {
 
   if (flying === 0) pairUp(e, g);
   if (size >= sp.groupMax && now >= g.nextSplit) divide(e, g);
+  else if (k === DUCK && size < sp.groupMin && now >= g.nextSplit) joinRaft(e, g);
+}
+
+/** The fresh water with the most room for another raft: the most water to each duck already on it. */
+function roomiestWater(e: Eco, sp: Species): WaterBody | null {
+  let best: WaterBody | null = null;
+  let bestRoom = 0;
+  for (const b of e.habitat.bodies) {
+    if (b.sea || b.area < POND_MIN) continue;
+    let n = 0;
+    for (const o of e.groups) if (!o.gone && o.sp === sp && o.body === b) n += o.members.length;
+    const room = b.area / (n + 4);
+    if (room > bestRoom) {
+      bestRoom = room;
+      best = b;
+    }
+  }
+  return best;
+}
+
+/**
+ * A duck with no raft to speak of (the last of one, or a hen that came to a
+ * pond alone) joins another: it flies to the water the other is on, and once
+ * down there it is one of them. Nothing comes of a duck alone.
+ */
+function joinRaft(e: Eco, g: Group): void {
+  // On the wing it looks again as soon as it is down; with no raft to join, in a while.
+  if (g.flying > 0 || g.mode === FM_TRANSIT || g.mode === FM_DEPART) return;
+  for (const m of g.members) if (m.mother) return;
+  g.nextSplit = e.now + 120;
+  let host: Group | null = null;
+  for (const o of e.groups) {
+    if (o === g || o.gone || o.sp !== g.sp || o.body === null || o.members.length < g.sp.groupMin) continue;
+    if (o.members.length + g.members.length > g.sp.groupMax) continue;
+    // One on the same water for choice, and then the smallest.
+    if (host === null || (o.body === g.body && host.body !== g.body) || ((o.body === g.body) === (host.body === g.body) && o.members.length < host.members.length)) host = o;
+  }
+  if (!host) return;
+  if (host.body !== g.body || Math.hypot(g.mx - host.mx, g.mz - host.mz) > JOIN_WITHIN) {
+    // Over to where they are, on this water or another: it is one of them once it is down among them.
+    g.body = host.body;
+    g.hx = host.hx;
+    g.hz = host.hz;
+    transit(e, g, host.mx, host.mz, FM_FORAGE);
+    g.nextSplit = e.now + 30;
+    return;
+  }
+  for (const m of g.members) {
+    m.group = host;
+    host.members.push(m);
+  }
+  g.members.length = 0;
+  closeGroup(e, g);
 }
 
 /** A flock grown to its limit divides, the new one taking a roost of its own if the country has room for another. */
@@ -251,8 +311,12 @@ function divide(e: Eco, g: Group): void {
   g.nextSplit = e.now + 120;
   if ((e.groupCount[k] as number) >= (e.maxGroups[k] as number) || g.flying > 0) return;
   const spot = e.spot;
+  if (k === DUCK) {
+    divideRaft(e, g);
+    return;
+  }
   const cls = k === GULL ? H_SHORE : H_WOOD;
-  if (k === DUCK || !e.habitat.pickNear(cls, g.hx, g.hz, 20, 120, e.rng, spot)) return;
+  if (!e.habitat.pickNear(cls, g.hx, g.hz, 20, 120, e.rng, spot)) return;
   const ng = addGroup(e, sp);
   ng.hx = ng.ax = ng.mx = spot.x;
   ng.hz = ng.az = ng.mz = spot.z;
@@ -268,6 +332,48 @@ function divide(e: Eco, g: Group): void {
     m.group = ng;
     ng.members.push(m);
   }
+}
+
+/**
+ * A raft of ducks grown to its limit: half the grown birds, drakes and hens
+ * alike, fly off to whichever fresh water has most room on it, which on a lake
+ * may be another reach of the same one. Hens with ducklings stay, and the
+ * ducklings with them.
+ */
+function divideRaft(e: Eco, g: Group): void {
+  const sp = g.sp;
+  let hens = 0;
+  let drakes = 0;
+  for (const m of g.members) {
+    if (m.mother || m.young > 0) continue;
+    if (m.female) hens++;
+    else drakes++;
+  }
+  hens >>= 1;
+  drakes >>= 1;
+  if (hens < 1 || drakes < 1) return;
+  const body = roomiestWater(e, sp);
+  if (!body) return;
+  const spot = e.spot;
+  e.habitat.pointIn(body, e.rng, spot);
+  const ng = addGroup(e, sp);
+  ng.hx = ng.ax = ng.mx = spot.x;
+  ng.hz = ng.az = ng.mz = spot.z;
+  ng.body = body;
+  ng.mode = g.mode;
+  ng.until = g.until;
+  ng.nextSplit = e.now + 600;
+  for (let i = g.members.length - 1; i >= 0; i--) {
+    const m = g.members[i] as Animal;
+    if (m.mother || m.young > 0) continue;
+    if (m.female ? hens === 0 : drakes === 0) continue;
+    if (m.female) hens--;
+    else drakes--;
+    g.members.splice(i, 1);
+    m.group = ng;
+    ng.members.push(m);
+  }
+  transit(e, ng, spot.x, spot.z, FM_FORAGE);
 }
 
 /** A flock with nobody in it: either all gone south, to be brought back in spring, or dead. */

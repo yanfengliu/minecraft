@@ -8,6 +8,7 @@ import { clamp } from '../../core/math';
 import { standCellNear, standHeight } from '../../world/walk';
 import { mastCapacity } from './bands';
 import { takeOff } from './birds';
+import { POND_MIN } from './flock';
 import { denSite } from './fox';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
@@ -57,7 +58,7 @@ function carrying(e: Eco): number[] {
 
 /** The fresh waters big enough for ducks, largest first, three at most. */
 function ponds(e: Eco): WaterBody[] {
-  return e.habitat.bodies.filter((b) => !b.sea && b.area >= 60).sort((a, b) => b.area - a.area || a.id - b.id).slice(0, 3);
+  return e.habitat.bodies.filter((b) => !b.sea && b.area >= POND_MIN).sort((a, b) => b.area - a.area || a.id - b.id).slice(0, 3);
 }
 
 /** Stock the world: called once, when the simulation is made. */
@@ -94,15 +95,23 @@ function settle(e: Eco, sp: Species, n: number): number {
   const k = sp.index;
   let made = 0;
   if (k === DUCK) {
-    // Ducks go where the fresh water is, shared between the ponds by their size.
+    // Ducks go where the fresh water is, shared between the ponds by their size. A pond whose share would be
+    // a duck on its own gets none (nothing comes of one alone), and the largest water takes what is left over,
+    // in as many rafts as that makes.
     const waters = ponds(e);
     let area = 0;
     for (const b of waters) area += b.area;
     let left = n;
-    for (let i = 0; i < waters.length && left > 0; i++) {
+    for (let i = waters.length - 1; i >= 1 && left > 0; i--) {
       const b = waters[i] as WaterBody;
-      const share = i === waters.length - 1 ? left : Math.min(left, Math.max(1, Math.round((n * b.area) / area)));
-      made += newGroup(e, sp, Math.min(share, sp.groupMax), b);
+      const share = Math.min(left, sp.groupMax, Math.round((n * b.area) / area));
+      if (share < sp.groupMin) continue;
+      made += newGroup(e, sp, share, b);
+      left -= share;
+    }
+    while (waters.length > 0 && left > 0) {
+      const share = Math.min(left, sp.groupMax);
+      made += newGroup(e, sp, share, waters[0] as WaterBody);
       left -= share;
     }
     return made;
