@@ -11,6 +11,7 @@ import { alarmGroup, eatFood, findFood, fleeFrom, followMother, runSpeed, wait }
 import { WALK_OPT, footingOk, halt, unstick, walkTo } from './motion';
 import { BOAR, GT_WARREN } from './species';
 import type { Eco } from './state';
+import { travelTo, underWay } from './travel';
 import {
   type Animal, GM_ALARM, GM_FEED, GM_SHELTER, GM_SLEEP, type Group, MODE_STILL, MODE_WALK, ST_COURT, ST_EAT, ST_FLEE, ST_HIDE,
   ST_IDLE, ST_REST, ST_SEEK, ST_SLEEP, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_DAY, WHY_FED, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER,
@@ -199,14 +200,14 @@ function feed(e: Eco, a: Animal, g: Group): void {
   const alone = a.astray;
   if (far && !alone) {
     // Too far from where the group is feeding: go there first.
-    if (a.state !== ST_TRAVEL || a.mode !== MODE_WALK) {
+    if (a.state !== ST_TRAVEL || !underWay(a)) {
       scatter(e, g.ax, g.az, range * 0.6);
       a.state = ST_TRAVEL;
       a.why = WHY_BAND;
-      walkTo(e, a, e.spot.x, e.spot.z, d2 > 2500 ? sp.walk * 2.4 : sp.walk * 1.5, 1.5);
+      travelTo(e, a, e.spot.x, e.spot.z, d2 > 2500 ? sp.walk * 2.4 : sp.walk * 1.5, 1.5);
       if (a.failed) g.misses += 2;
     }
-    wait(e, a, a.mode === MODE_WALK ? ON_THE_WAY : 2);
+    wait(e, a, underWay(a) ? ON_THE_WAY : 2);
     return;
   }
   if (a.hunger > PECKISH) {
@@ -302,10 +303,10 @@ function layUp(e: Eco, a: Animal, g: Group, reason = WHY_NONE): void {
     return;
   }
   if (d2 > near * near) {
-    if (a.state !== ST_TRAVEL || a.mode !== MODE_WALK) {
+    if (a.state !== ST_TRAVEL || !underWay(a)) {
       a.state = ST_TRAVEL;
       a.why = why;
-      walkTo(e, a, tx, tz, d2 > 2500 ? a.sp.walk * 2.4 : a.sp.walk * 1.5, warren ? 0.7 : 2);
+      travelTo(e, a, tx, tz, d2 > 2500 ? a.sp.walk * 2.4 : a.sp.walk * 1.5, warren ? 0.7 : 2);
       // A lying-up place that cannot be reached is no use: the group will choose another.
       if (a.failed && d2 > 400) g.hasCover = false;
       if (a.failed) {

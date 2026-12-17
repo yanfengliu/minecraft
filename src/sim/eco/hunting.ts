@@ -2,11 +2,12 @@
 // a kill is worth, and the den they sleep at and leave their young in.
 
 import { followMother, wait } from './brain';
-import { halt, walkTo } from './motion';
+import { halt } from './motion';
+import { travelTo, underWay } from './travel';
 import { ACT_SLEEP } from './species';
 import type { Eco } from './state';
 import {
-  type Animal, MODE_STILL, MODE_WALK, ST_CHASE, ST_FEED, ST_HUNT, ST_REST, ST_SLEEP, ST_STALK, ST_TRAVEL, WHY_DAY,
+  type Animal, MODE_STILL, ST_CHASE, ST_FEED, ST_HUNT, ST_REST, ST_SLEEP, ST_STALK, ST_TRAVEL, WHY_DAY,
 } from './types';
 
 /** How close a hunter must get to strike. */
@@ -36,10 +37,10 @@ export function denRest(e: Eco, a: Animal, sleepy: boolean, why: number): void {
   const dx = tx - a.x;
   const dz = tz - a.z;
   if (dx * dx + dz * dz > 9 && !(a.failed && a.state === ST_TRAVEL)) {
-    if (a.state !== ST_TRAVEL || a.mode !== MODE_WALK) {
+    if (a.state !== ST_TRAVEL || !underWay(a)) {
       a.state = ST_TRAVEL;
       a.why = why;
-      walkTo(e, a, tx, tz, a.sp.walk * 1.6, 1.5);
+      travelTo(e, a, tx, tz, a.sp.walk * 1.6, 1.5);
     }
     wait(e, a, 4);
     return;

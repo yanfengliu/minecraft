@@ -19,7 +19,9 @@ import type { PlantCover } from './flora';
 import { thinkGrazer } from './grazers';
 import { STRIDE } from './habitat';
 import { inspectAnimal } from './inspect';
-import { advance } from './motion';
+import { advance } from './movers';
+import type { Answer } from './trails';
+import { routeAnswered } from './travel';
 import { bury, kill } from './population';
 import { type Populations, arrivals, seed } from './seeding';
 import {
@@ -130,10 +132,12 @@ export class EcoSim {
   private ringCount = 0;
   private lastHour = -1;
   private lastDay = -1;
+  private readonly answer: Answer;
 
   constructor(ctx: SimContext, opts: EcoOptions = {}) {
     const e = new Eco(ctx, opts.avoid ?? [], ctx.rng.fork('eco'));
     this.e = e;
+    this.answer = (ask, path, dry) => routeAnswered(e, ask, path, dry);
     this.views = e.animals;
     this.immigration = opts.immigration ?? true;
     seed(e, opts.populations ?? {});
@@ -199,6 +203,7 @@ export class EcoSim {
       if (tick >= g.nextUpdate && !g.gone) (GROUP_LOGIC[g.sp.groupType] as (e: Eco, g: Group) => void)(e, g);
     }
 
+    e.trails.update(this.answer);
     advance(e, think);
 
     if (e.leaving.length > 0) {

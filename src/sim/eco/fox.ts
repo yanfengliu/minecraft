@@ -13,6 +13,7 @@ import { footingOk, halt, unstick, walkTo } from './motion';
 import { addGroup, closeGroup, conceive, isAdult, kill, readyFemale, readyMale } from './population';
 import { ACT_FEED, ACT_SLEEP, FOOD_BERRY, FOX, RABBIT, bit } from './species';
 import type { Eco } from './state';
+import { pursue, travelTo, underWay } from './travel';
 import {
   type Animal, DIED_PREDATOR, type Group, MODE_STILL, MODE_WALK, ST_CHASE, ST_COURT, ST_EAT, ST_FEED, ST_FLEE, ST_HIDE, ST_HUNT,
   ST_IDLE, ST_REST, ST_SEEK, ST_STALK, ST_WANDER, WHY_DAY, WHY_FED, WHY_HUNGRY, WHY_PERSON, WHY_PREDATOR, WHY_RAIN,
@@ -166,14 +167,14 @@ function huntAlone(e: Eco, a: Animal): void {
         wait(e, a, 3);
         return;
       }
-      walkTo(e, a, prey.x, prey.z, runSpeed(e, a), 0.5);
+      pursue(e, a, prey.x, prey.z, runSpeed(e, a), 0.5);
       scare(e, a, true);
       wait(e, a, 0.3);
       return;
     }
     if (d2 < 34 * 34) {
       a.state = ST_STALK;
-      walkTo(e, a, prey.x, prey.z, sp.walk * 0.8, 0.5);
+      pursue(e, a, prey.x, prey.z, sp.walk * 0.8, 0.5);
       scare(e, a, false);
       wait(e, a, 0.6);
       return;
@@ -232,10 +233,10 @@ function huntAlone(e: Eco, a: Animal): void {
     a.hasFood = false;
   }
   // Nothing in sight: work round the warrens.
-  if (a.state !== ST_HUNT || a.mode !== MODE_WALK) {
+  if (a.state !== ST_HUNT || !underWay(a)) {
     a.state = ST_HUNT;
     huntingGround(e, a);
-    walkTo(e, a, e.spot.x, e.spot.z, sp.walk * 1.6, 2);
+    travelTo(e, a, e.spot.x, e.spot.z, sp.walk * 1.6, 2);
   }
   wait(e, a, 1);
 }

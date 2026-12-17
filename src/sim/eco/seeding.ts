@@ -150,8 +150,9 @@ function homeSite(e: Eco, sp: Species, out: Spot): boolean {
       if (!h.pick(cls, e.rng, spot) || h.inAvoid(spot.x, spot.z) || !h.inWorld(spot.x, spot.z, 6)) continue;
       let y = spot.y;
       if (walker) {
-        y = standY(e, spot.x, spot.z, spot.y);
-        if (y < 0) continue;
+        // On open ground: a den in a hollow under a pine would be a home nothing could walk out of.
+        y = e.trails.map.levelAt(Math.floor(spot.x), Math.floor(spot.z));
+        if (y === 0 || !e.trails.map.roomy(Math.floor(spot.x), Math.floor(spot.z))) continue;
       }
       // Score: distance to the nearest home of the same species, capped so that beyond "far enough" all are equal.
       let near = 1e9;
@@ -184,9 +185,10 @@ function setDown(e: Eco, a: Animal, x: number, y: number, z: number, r: number):
   for (let t = 0; t < 10; t++) {
     const px = Math.floor(x + e.rng.range(-r, r));
     const pz = Math.floor(z + e.rng.range(-r, r));
-    if (px < 2 || pz < 2 || px >= w.sx - 2 || pz >= w.sz - 2 || e.habitat.inAvoid(px, pz)) continue;
-    const cy = standCellNear(w, px, pz, y, 2, WALK_OPT);
-    if (cy < 0) continue;
+    if (px < 2 || pz < 2 || px >= w.sx - 2 || pz >= w.sz - 2) continue;
+    // The surface, near the level of the home and with a way off it.
+    const cy = e.trails.map.levelAt(px, pz);
+    if (cy === 0 || Math.abs(cy - y) > 3 || !e.trails.map.roomy(px, pz)) continue;
     placeWalker(e, a, px + 0.5, cy, pz + 0.5, standHeight(w, px, cy, pz, WALK_OPT));
     e.hash.insert(a);
     return;

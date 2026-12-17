@@ -7,6 +7,7 @@
 // loop and index small lookup tables.
 
 import type { AnimState, EntityView } from '../api';
+import type { Path } from '../nav';
 import type { WaterBody } from './habitat';
 import type { Species, WildKind } from './species';
 
@@ -92,6 +93,16 @@ export const FM_WHEEL = 14;
 export const FM_DEPART = 15;
 export const FM_AWAY = 16;
 
+/** A walker's request for a route to a feet cell, waiting its turn with the path service. */
+export interface Ask {
+  readonly a: Animal;
+  readonly gx: number;
+  readonly gy: number;
+  readonly gz: number;
+  /** The animal has changed its mind, or died: the answer is not wanted. */
+  dropped: boolean;
+}
+
 export class Animal implements EntityView {
   // --- EntityView: what the renderer and the inspector read ---
   id = 0;
@@ -175,6 +186,28 @@ export class Animal implements EntityView {
   stuck = 0;
   /** Ignores avoided areas: a fox slipping into the village at night. */
   bold = false;
+  /** The nearest it has come to its goal on this walk, so that walking and getting no nearer can be told from getting there. */
+  best = Infinity;
+  /** A route it has asked for and is standing waiting on, or null. */
+  ask: Ask | null = null;
+  /** The route it is following, as feet cells, and the first cell of it not yet reached. */
+  route: Path | null = null;
+  routeAt = 0;
+  /** Route cells still to be taken one at a time, after a corner cut across the route turned out shut. */
+  strict = 0;
+  /** Where the route asked for or followed leads, so that being sent there again changes nothing. */
+  tx = 0;
+  tz = 0;
+  /** A goal the straight way to which turned out shut, and the clock time until which that is remembered. */
+  shutX = 0;
+  shutZ = 0;
+  shutUntil = 0;
+  /** A goal no route could be found to, and the clock time until which it is not asked for again. */
+  noWayX = 0;
+  noWayZ = 0;
+  noWayUntil = 0;
+  /** Clock time before which it asks for no route at all, after a search that failed. */
+  askAfter = 0;
 
   // --- spatial hash ---
   hcell = -1;

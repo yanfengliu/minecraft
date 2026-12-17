@@ -9,10 +9,11 @@ import type { EntityKind } from '../api';
 import { alarm, fleeFrom, runSpeed, scare, vigour, wait } from './brain';
 import { H_HIGH, H_MEADOW } from './habitat';
 import { RAID_REACH, STRIKE, denRest, denYoung, mealOf } from './hunting';
-import { footingOk, halt, unstick, walkTo } from './motion';
+import { footingOk, halt, unstick } from './motion';
 import { closeGroup, kill, pairUp } from './population';
 import { ACT_FEED, ACT_SLEEP, BOAR, DEER, WOLF, bit } from './species';
 import type { Eco } from './state';
+import { pursue, travelTo, underWay } from './travel';
 import {
   type Animal, DIED_PREDATOR, GM_CHASE, GM_FEAST, GM_HUNT, GM_REST, type Group, MODE_STILL, MODE_WALK, ST_CHASE, ST_COURT,
   ST_FEED, ST_FLEE, ST_HUNT, ST_IDLE, ST_REST, ST_TRAVEL, WHY_BAND, WHY_DAY, WHY_FED, WHY_HUNGRY, WHY_PERSON, WHY_PREDATOR,
@@ -276,10 +277,9 @@ export function thinkWolf(e: Eco, a: Animal): void {
   if (g.mode === GM_HUNT) {
     // Travel in a loose file behind the leader's line.
     a.why = g.hunger > 0.85 ? WHY_STARVING : WHY_HUNGRY;
-    if (a.state !== ST_HUNT || a.mode !== MODE_WALK) {
-      a.state = ST_HUNT;
-      walkTo(e, a, g.ax + Math.sin(a.id * 2.4) * 3, g.az + Math.cos(a.id * 2.4) * 3, sp.walk * 1.65, 3);
-    }
+    // Sent again every thought: nothing changes while the pack's goal stands, and when it moves each wolf turns for the new one.
+    a.state = ST_HUNT;
+    travelTo(e, a, g.ax + Math.sin(a.id * 2.4) * 3, g.az + Math.cos(a.id * 2.4) * 3, sp.walk * 1.65, 3);
     wait(e, a, 1.5);
     return;
   }
@@ -304,7 +304,7 @@ export function thinkWolf(e: Eco, a: Animal): void {
       return;
     }
     a.state = ST_CHASE;
-    walkTo(e, a, tx, tz, runSpeed(e, a), 0.5);
+    pursue(e, a, tx, tz, runSpeed(e, a), 0.5);
     scare(e, a, true);
     if (t) alarm(e, t, a.x, a.z, WHY_PREDATOR);
     wait(e, a, 0.3);
@@ -314,10 +314,10 @@ export function thinkWolf(e: Eco, a: Animal): void {
     const dx = g.kx - a.x;
     const dz = g.kz - a.z;
     if (dx * dx + dz * dz > 6) {
-      if (a.state !== ST_TRAVEL || a.mode !== MODE_WALK) {
+      if (a.state !== ST_TRAVEL || !underWay(a)) {
         a.state = ST_TRAVEL;
         a.why = WHY_BAND;
-        walkTo(e, a, g.kx + Math.sin(a.id * 2.4) * 1.2, g.kz + Math.cos(a.id * 2.4) * 1.2, sp.walk * 2, 1);
+        travelTo(e, a, g.kx + Math.sin(a.id * 2.4) * 1.2, g.kz + Math.cos(a.id * 2.4) * 1.2, sp.walk * 2, 1);
         if (!a.failed) {
           wait(e, a, 1);
           return;

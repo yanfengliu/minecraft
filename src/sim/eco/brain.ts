@@ -10,6 +10,7 @@ import { birth, grow, kill } from './population';
 import { BOAR, CROW, DEER, DUCK, GT_BAND, GT_WARREN, GULL, RABBIT, SONGBIRD, bit } from './species';
 import type { Eco } from './state';
 import { FOOD } from './terrain';
+import { pursue } from './travel';
 import {
   type Animal, DIED_AGE, DIED_HUNGER, type Group, MODE_FLY, MODE_STILL, MODE_WALK, ST_FLEE, ST_FOLLOW, ST_HIDE, ST_REST,
   ST_ROOST, ST_SLEEP, WHY_MOTHER, WHY_PREDATOR,
@@ -145,13 +146,14 @@ export function alarm(e: Eco, a: Animal, x: number, z: number, why: number): voi
   if (a.nextThink > e.tick + 1) a.nextThink = e.tick + 1;
 }
 
-/** One of a herd has seen danger: the whole herd knows, and will feed somewhere else afterwards. */
+/** One of a herd has seen danger: the whole herd knows, and will feed and lie up somewhere else afterwards. */
 export function alarmGroup(e: Eco, g: Group, x: number, z: number, why: number): void {
   if (g.alarmUntil > e.now + 3) return;
   g.alarmUntil = e.now + 5;
   g.alarmX = x;
   g.alarmZ = z;
   g.hasFeed = false;
+  g.hasCover = false;
   for (const m of g.members) {
     const dx = m.x - x;
     const dz = m.z - z;
@@ -288,7 +290,7 @@ export function followMother(e: Eco, a: Animal): boolean {
     a.state = ST_FOLLOW;
     a.why = WHY_MOTHER;
     const off = ((a.id % 5) - 2) * 0.4;
-    walkTo(e, a, m.x + off, m.z - off, d2 > 100 ? runSpeed(e, a) * 0.8 : a.sp.walk * 1.5, 1.4);
+    pursue(e, a, m.x + off, m.z - off, d2 > 100 ? runSpeed(e, a) * 0.8 : a.sp.walk * 1.5, 1.4);
     wait(e, a, 1.5);
     return true;
   }

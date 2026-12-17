@@ -14,6 +14,7 @@ import { Flora } from './flora';
 import { Habitat, type Spot } from './habitat';
 import { HASH_CELL, SpatialHash } from './spatial';
 import { ACT_FEED, ALL_KINDS, KIND_COUNT, SPECIES, type Species } from './species';
+import { Trails } from './trails';
 import { type Animal, CAUSES, type Group } from './types';
 
 const NOBODY: readonly EntityView[] = [];
@@ -30,6 +31,8 @@ export class Eco {
   readonly hash: SpatialHash;
   readonly flora: Flora;
   readonly avoid: readonly Area[];
+  /** Routes for walkers with far to go. */
+  readonly trails: Trails;
 
   /** Every animal the renderer should draw: the living, and the dead not yet cleared away. */
   readonly animals: Animal[] = [];
@@ -98,6 +101,7 @@ export class Eco {
     this.rng = rng;
     this.avoid = avoid;
     this.habitat = new Habitat(ctx.world, avoid);
+    this.trails = new Trails(ctx.world, (x, z) => this.habitat.inAvoid(x + 0.5, z + 0.5));
     this.hash = new SpatialHash(ctx.world.sx, ctx.world.sz);
     this.hashNx = Math.ceil(ctx.world.sx / HASH_CELL);
     this.hashNz = Math.ceil(ctx.world.sz / HASH_CELL);
@@ -132,6 +136,9 @@ export class Eco {
       a.nextHunt += seconds;
       a.nextRaid += seconds;
       a.removeAt += seconds;
+      a.shutUntil += seconds;
+      a.noWayUntil += seconds;
+      a.askAfter += seconds;
       // Zero means she is not carrying, and must go on meaning it.
       if (a.dueAt !== 0) a.dueAt = a.dueAt + seconds || Number.MIN_VALUE;
     }

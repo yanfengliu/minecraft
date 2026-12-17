@@ -156,6 +156,10 @@ function pickFeed(e: Eco, g: Group): void {
   g.misses = 0;
 }
 
+/** Seconds after an alarm for which a herd keeps away from where it was frightened, and how far away. */
+const SHY_FOR = 180;
+const SHY = 45;
+
 function pickCover(e: Eco, g: Group): void {
   const h = e.habitat;
   const spot = e.spot;
@@ -163,7 +167,19 @@ function pickCover(e: Eco, g: Group): void {
   // With no wood in reach the group lies up where it is, in the open.
   g.bx = g.mx;
   g.bz = g.mz;
-  if (h.nearest(H_WOOD, boar ? g.hx : g.mx, boar ? g.hz : g.mz, 110, spot) && !h.crossesWater(g.mx, g.mz, spot.x, spot.z)) {
+  if (e.now < g.alarmUntil + SHY_FOR) {
+    // Flushed from its bed, a herd does not walk back to it: it beds down in other cover, well away from what
+    // frightened it, or failing that where its flight has brought it.
+    for (let t = 0; t < 6; t++) {
+      if (!h.pickNear(H_WOOD, g.mx, g.mz, 0, 90, e.rng, spot)) break;
+      const dx = spot.x - g.alarmX;
+      const dz = spot.z - g.alarmZ;
+      if (dx * dx + dz * dz < SHY * SHY || h.crossesWater(g.mx, g.mz, spot.x, spot.z) || h.inAvoid(spot.x, spot.z)) continue;
+      g.bx = spot.x;
+      g.bz = spot.z;
+      break;
+    }
+  } else if (h.nearest(H_WOOD, boar ? g.hx : g.mx, boar ? g.hz : g.mz, 110, spot) && !h.crossesWater(g.mx, g.mz, spot.x, spot.z)) {
     g.bx = spot.x;
     g.bz = spot.z;
     // A little way in from the edge, and somewhere different each day.

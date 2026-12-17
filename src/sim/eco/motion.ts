@@ -1,45 +1,49 @@
-// Moving the animals. Every animal that is going somewhere is carried forward
-// every tick, so this is the hot loop and each mover does as little as it can:
-// advance along a heading, and only when it crosses into another column ask the
-// world whether it may. Walkers follow the ground through `standHeight`, step
-// at most one block, and feel their way round what blocks them; fliers ease
-// toward a velocity their flock logic chose and stay above the terrain;
-// swimmers stay in water. Where to go is decided elsewhere, a second or two at
-// a time.
+// Moving the animals that walk. A walker is carried forward every tick, so
+// this is the hot path and it does as little as it can: advance along a
+// heading, and only when it crosses into another column ask the world whether
+// it may. It follows the ground through `standHeight`, steps at most one
+// block, and feels its way round what blocks it. That is enough for a goal in
+// plain sight; one that is round a corner has a route found to it, which the
+// walker follows cell by cell (travel.ts sets such journeys going). Where to
+// go is decided elsewhere, a second or two at a time.
 
 import { TAU } from '../../core/math';
-import { SOLID, WATER_SOURCE } from '../../world/blocks';
+import { SOLID } from '../../world/blocks';
 import { type WalkOptions, standHeight } from '../../world/walk';
 import { SIM_DT } from '../clock';
+import type { Path } from '../nav';
 import type { Eco } from './state';
-import { airFloor, surfaceNear } from './terrain';
-import { type Animal, MODE_FLY, MODE_PADDLE, MODE_STILL, MODE_SWIM, MODE_WALK } from './types';
+import { type Animal, MODE_STILL, MODE_WALK } from './types';
 
-// Module-local copies of what the per-tick loop reads for every animal. A local constant costs nothing under any
-// bundler or test runner; an imported binding is only as cheap as the tool that linked it chose to make it.
 const DT = SIM_DT;
-const STILL = MODE_STILL;
-const WALK = MODE_WALK;
-const FLY = MODE_FLY;
-const SWIM = MODE_SWIM;
 const PI = Math.PI;
 /** Wild animals are stopped by gates and doors. */
 export const WALK_OPT: WalkOptions = { opensGates: false, opensDoors: false };
 /** Blocks walked on a sidestep before looking at the goal again. */
 const HOP = 2.2;
-/** Blocked this many times on the way to one goal, a walker gives it up. */
+/** After this many legs by sight that bring it no nearer its goal, a walker gives the goal up. */
 const STUCK_MAX = 9;
+/** Blocks nearer the goal that count as getting somewhere. */
+const PROGRESS = 0.25;
+/** Looks at its route without having reached the next cell of it, after which a walker gives the route up. */
+const ROUTE_PATIENCE = 12;
 /** Blocks per second a walker drops when it steps down. */
 const FALL = 7;
-/** Radians a walker or swimmer turns per tick; fliers bank more slowly. */
-const TURN = 0.5;
-const TURN_AIR = 0.28;
-/** Share of the gap to its wanted velocity a flier closes each tick. */
-const EASE = 0.16;
-/** Height of a paddling bird's feet above the bottom of the top water cell. */
-export const FLOAT = 0.82;
+/** Radians a walker or swimmer turns per tick. */
+export const TURN = 0.5;
 /** Headings tried in turn when the straight way is shut, in eighths of a turn toward the chosen side. */
 const SWEEP = [1, 2, 3, -1, -2, -3, 4];
+/** Seconds a goal that could not be reached by sight is remembered as needing a route. */
+const SHUT_FOR = 90;
+/** Route cells ahead of the next one that a walker may make straight for. */
+const LOOK = 3;
+/** Blocks walked along a route before looking at it again. */
+const ROUTE_LEG = 1.5;
+/** Route cells taken exactly, one at a time, after a line the map called open turned out shut. */
+const STRICT_FOR = 4;
+const ON_WAY = 0;
+const USED_UP = 1;
+const LOST = 2;
 
 let enterGy = 0;
 
@@ -101,7 +105,7 @@ function rayFree(e: Eco, a: Animal, hx: number, hz: number): boolean {
   return canEnter(e, a, jx, jz, y) >= 0;
 }
 
-function turn(a: Animal, rate: number): void {
+export function turn(a: Animal, rate: number): void {
   let d = a.yawT - a.yaw;
   if (d > PI) d -= TAU;
   else if (d < -PI) d += TAU;
@@ -112,7 +116,7 @@ function turn(a: Animal, rate: number): void {
   else if (a.yaw < -PI) a.yaw += TAU;
 }
 
-/** Stop where it is. The caller sets the animation that goes with what it does next. */
+/** Stop where it is, and forget where it was going. The caller sets the animation that goes with what it does next. */
 export function halt(a: Animal): void {
   a.mode = MODE_STILL;
   a.speed = 0;
@@ -120,14 +124,93 @@ export function halt(a: Animal): void {
   a.vy = 0;
   a.vz = 0;
   a.hasGoal = false;
+  a.route = null;
+  if (a.ask !== null) {
+    a.ask.dropped = true;
+    a.ask = null;
+  }
   if (a.anim === 'walk' || a.anim === 'run') a.anim = 'idle';
 }
 
 /**
- * Point a walker at its goal, or round whatever is in the way. Returns false
- * when every way is shut. Being within reach of the goal counts as arriving.
+ * Point a walker along its route. It makes for the farthest of the next few
+ * cells that the map says can be walked straight to, so that it does not
+ * trace every kink of a route across open ground; failing that, or when such
+ * a line has just turned out shut, for the next cell exactly. Returns ON_WAY,
+ * or USED_UP when the route is behind it (it is dropped, and the walker
+ * finishes by sight), or LOST when it is getting nowhere along it.
+ */
+function follow(e: Eco, a: Animal): number {
+  const r = a.route as Path;
+  const last = r.length - 1;
+  let i = a.routeAt;
+  // Whatever of the route is under its feet or behind it is done with.
+  for (let k = Math.min(last, i + LOOK); k >= i; k--) {
+    if (r.xs[k] === a.cx && r.zs[k] === a.cz) {
+      i = k + 1;
+      break;
+    }
+  }
+  if (i > last) {
+    a.route = null;
+    return USED_UP;
+  }
+  if (i !== a.routeAt) {
+    a.routeAt = i;
+    a.stuck = 0;
+    if (a.strict > 0) a.strict--;
+  } else if (++a.stuck > ROUTE_PATIENCE) {
+    return LOST;
+  }
+  let tx = (r.xs[i] as number) + 0.5;
+  let tz = (r.zs[i] as number) + 0.5;
+  let exact = true;
+  if (a.strict === 0) {
+    const map = e.trails.map;
+    for (let j = Math.min(last, i + LOOK); j > i; j--) {
+      if (!map.straight(a.x, a.cy, a.z, (r.xs[j] as number) + 0.5, (r.zs[j] as number) + 0.5)) continue;
+      tx = (r.xs[j] as number) + 0.5;
+      tz = (r.zs[j] as number) + 0.5;
+      exact = false;
+      break;
+    }
+  }
+  if (exact && r.xs[i] !== a.cx && r.zs[i] !== a.cz) {
+    // A step to a cell that touches this one only at a corner is taken from the middle of this one, or it would clip a third.
+    const ox = a.cx + 0.5 - a.x;
+    const oz = a.cz + 0.5 - a.z;
+    if (ox * ox + oz * oz > 0.04) {
+      tx = a.cx + 0.5;
+      tz = a.cz + 0.5;
+    }
+  }
+  const dx = tx - a.x;
+  const dz = tz - a.z;
+  const d = Math.sqrt(dx * dx + dz * dz) + 1e-6;
+  // The last short step of an exact move lands on the mark, or at a run the walker would overshoot it and turn back.
+  const pace = exact && d < a.speed * DT ? d / DT : a.speed;
+  a.vx = (dx / d) * pace;
+  a.vz = (dz / d) * pace;
+  a.yawT = Math.atan2(dx, dz);
+  a.leg = exact ? d : Math.min(d, ROUTE_LEG);
+  a.mode = MODE_WALK;
+  return ON_WAY;
+}
+
+/**
+ * Point a walker at its goal, along its route if it has one, or round
+ * whatever is in the way. Returns false when every way is shut, or when it
+ * has been trying for a while and is no nearer. Being within reach of the
+ * goal counts as arriving.
  */
 function aim(e: Eco, a: Animal): boolean {
+  if (a.route !== null) {
+    const state = follow(e, a);
+    if (state === ON_WAY) return true;
+    if (state === LOST) return false;
+    a.stuck = 0;
+    a.best = Infinity;
+  }
   const dx = a.gx - a.x;
   const dz = a.gz - a.z;
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -136,6 +219,13 @@ function aim(e: Eco, a: Animal): boolean {
     a.arrived = true;
     a.nextThink = e.tick;
     return true;
+  }
+  // Feeling its way round something a walker may go on for ever and get no nearer: after so many legs of that it stops.
+  if (d < a.best - PROGRESS) {
+    a.best = d;
+    a.stuck = 0;
+  } else if (++a.stuck > STUCK_MAX) {
+    return false;
   }
   const base = Math.atan2(dx, dz);
   let hx = dx / d;
@@ -171,18 +261,18 @@ function aim(e: Eco, a: Animal): boolean {
   return true;
 }
 
+/** The goal cannot be reached this way: stop, remember that it needs a route, and wake the brain. */
 function giveUp(e: Eco, a: Animal): void {
+  a.shutX = a.gx;
+  a.shutZ = a.gz;
+  a.shutUntil = e.now + SHUT_FOR;
   halt(a);
   a.failed = true;
   a.nextThink = e.tick;
 }
 
-/**
- * Set a walker off toward a point at a speed. Returns false when it does not
- * set off: either it is already there (`arrived`) or every way is shut
- * (`failed`). Once under way, reaching the goal or giving it up wakes its brain.
- */
-export function walkTo(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach = 0.6): boolean {
+/** Give a walker a goal and a pace without setting it moving: `aim`, or the route it is waiting for, does that. */
+export function setGoal(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach: number): void {
   const w = e.world;
   a.gx = gx < 1.5 ? 1.5 : gx > w.sx - 1.5 ? w.sx - 1.5 : gx;
   a.gz = gz < 1.5 ? 1.5 : gz > w.sz - 1.5 ? w.sz - 1.5 : gz;
@@ -192,10 +282,27 @@ export function walkTo(e: Eco, a: Animal, gx: number, gz: number, speed: number,
   a.failed = false;
   a.side = 0;
   a.stuck = 0;
+  a.best = Infinity;
+  a.strict = 0;
+  setPace(a, speed);
+}
+
+export function setPace(a: Animal, speed: number): void {
   a.speed = speed;
   const running = speed > a.sp.walk * 1.7;
   a.gaitK = 1 / (running ? a.sp.run : a.sp.walk);
   a.anim = running ? 'run' : 'walk';
+}
+
+/**
+ * Set a walker off toward a point by sight, at a speed. Returns false when it
+ * does not set off: either it is already there (`arrived`) or every way is
+ * shut (`failed`). Once under way, reaching the goal or giving it up wakes its
+ * brain. For a goal that may be far off or out of sight use `travelTo`.
+ */
+export function walkTo(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach = 0.6): boolean {
+  if (a.route !== null || a.ask !== null) halt(a);
+  setGoal(e, a, gx, gz, speed, reach);
   const thinkAt = a.nextThink;
   if (!aim(e, a)) {
     halt(a);
@@ -210,15 +317,37 @@ export function walkTo(e: Eco, a: Animal, gx: number, gz: number, speed: number,
   return true;
 }
 
+/** Set a walker that has its goal off along a route to it. */
+export function takeRoute(e: Eco, a: Animal, path: Path): void {
+  a.route = path;
+  a.routeAt = 0;
+  setPace(a, a.speed);
+  if (!aim(e, a)) giveUp(e, a);
+}
+
 export function moveWalker(e: Eco, a: Animal): void {
   const nx = a.x + a.vx * DT;
   const nz = a.z + a.vz * DT;
   const ix = Math.floor(nx);
   const iz = Math.floor(nz);
   if (ix !== a.cx || iz !== a.cz) {
-    const y = canEnter(e, a, ix, iz, a.cy);
+    let y = a.cy;
+    if (ix !== a.cx && iz !== a.cz) {
+      // Into the column diagonally across in one step: by way of the neighbour its line crosses first, as `rayFree` looked.
+      const tx = ((a.vx > 0 ? a.cx + 1 : a.cx) - a.x) / a.vx;
+      const tz = ((a.vz > 0 ? a.cz + 1 : a.cz) - a.z) / a.vz;
+      y = tx < tz ? canEnter(e, a, ix, a.cz, y) : canEnter(e, a, a.cx, iz, y);
+    }
+    if (y >= 0) y = canEnter(e, a, ix, iz, y);
     if (y < 0) {
-      if (++a.stuck > STUCK_MAX || !aim(e, a)) giveUp(e, a);
+      if (a.route !== null && a.strict === 0) {
+        // A line the map called open turned out shut: take the next cells of the route exactly.
+        a.strict = STRICT_FOR;
+        if (aim(e, a)) return;
+      }
+      // By sight a walker feels for another way. On a route taken exactly there is none to feel for:
+      // the ground has changed since the route was found, and it is given up for a new one.
+      if (a.route !== null || !aim(e, a)) giveUp(e, a);
       return;
     }
     a.cx = ix;
@@ -239,200 +368,7 @@ export function moveWalker(e: Eco, a: Animal): void {
   a.animTime += step * a.gaitK;
   if (a.yaw !== a.yawT) turn(a, TURN);
   a.leg -= step;
-  if (a.leg <= 0) {
-    if (a.stuck > 0) a.stuck--;
-    if (!aim(e, a)) giveUp(e, a);
-  }
-}
-
-/** Set a flier's wanted velocity toward a point in the air. */
-export function steerTo(a: Animal, x: number, y: number, z: number, speed: number): void {
-  const dx = x - a.x;
-  const dy = y - a.y;
-  const dz = z - a.z;
-  const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6;
-  a.dvx = (dx / d) * speed;
-  a.dvy = (dy / d) * speed;
-  a.dvz = (dz / d) * speed;
-}
-
-export function moveFlier(e: Eco, a: Animal): void {
-  a.vx += (a.dvx - a.vx) * EASE;
-  a.vy += (a.dvy - a.vy) * EASE;
-  a.vz += (a.dvz - a.vz) * EASE;
-  let nx = a.x + a.vx * DT;
-  let ny = a.y + a.vy * DT;
-  let nz = a.z + a.vz * DT;
-  const ix = Math.floor(nx);
-  const iz = Math.floor(nz);
-  if (ix !== a.cx || iz !== a.cz) {
-    const w = e.world;
-    if (ix < 2 || iz < 2 || ix >= w.sx - 2 || iz >= w.sz - 2) {
-      // The edge of the world: turn back.
-      if (ix < 2 || ix >= w.sx - 2) {
-        a.vx = -a.vx;
-        a.dvx = -a.dvx;
-        nx = a.x;
-      }
-      if (iz < 2 || iz >= w.sz - 2) {
-        a.vz = -a.vz;
-        a.dvz = -a.dvz;
-        nz = a.z;
-      }
-    } else {
-      a.cx = ix;
-      a.cz = iz;
-      a.gy = airFloor(w, ix, iz) + 0.3;
-      e.hash.moved(a);
-    }
-  }
-  if (ny < a.gy) {
-    ny = a.gy;
-    if (a.vy < 0) a.vy = 0;
-  }
-  a.x = nx;
-  a.y = ny;
-  a.z = nz;
-  a.animTime += DT;
-  if (a.yaw !== a.yawT) turn(a, TURN_AIR);
-}
-
-/** Set a swimmer off toward a point under water. Arriving, or meeting the bank, wakes its brain. */
-export function swimTo(a: Animal, x: number, y: number, z: number, speed: number): void {
-  const dx = x - a.x;
-  const dy = y - a.y;
-  const dz = z - a.z;
-  const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  a.arrived = false;
-  a.failed = false;
-  if (d < 0.05) {
-    a.arrived = true;
-    return;
-  }
-  a.vx = (dx / d) * speed;
-  a.vy = (dy / d) * speed;
-  a.vz = (dz / d) * speed;
-  a.speed = speed;
-  a.leg = d;
-  a.gaitK = 1 / a.sp.walk;
-  a.yawT = Math.atan2(dx, dz);
-  a.mode = MODE_SWIM;
-}
-
-export function moveSwimmer(e: Eco, a: Animal): void {
-  const nx = a.x + a.vx * DT;
-  const ny = a.y + a.vy * DT;
-  const nz = a.z + a.vz * DT;
-  const ix = Math.floor(nx);
-  const iy = Math.floor(ny);
-  const iz = Math.floor(nz);
-  if (ix !== a.cx || iz !== a.cz || iy !== a.cy) {
-    const w = e.world;
-    if (ix < 1 || iz < 1 || ix >= w.sx - 1 || iz >= w.sz - 1 || !WATER_SOURCE[w.get(ix, iy, iz)]) {
-      halt(a);
-      a.failed = true;
-      a.nextThink = e.tick;
-      return;
-    }
-    a.cx = ix;
-    a.cy = iy;
-    a.cz = iz;
-    e.hash.moved(a);
-  }
-  a.x = nx;
-  a.y = ny;
-  a.z = nz;
-  const step = a.speed * DT;
-  a.animTime += step * a.gaitK;
-  if (a.yaw !== a.yawT) turn(a, TURN);
-  a.leg -= step;
-  if (a.leg <= 0) {
-    halt(a);
-    a.arrived = true;
-    a.nextThink = e.tick;
-  }
-}
-
-/** Set a bird on the water off across its surface. */
-export function paddleTo(a: Animal, x: number, z: number, speed: number): void {
-  const dx = x - a.x;
-  const dz = z - a.z;
-  const d = Math.sqrt(dx * dx + dz * dz);
-  a.arrived = false;
-  a.failed = false;
-  if (d < 0.05) {
-    a.arrived = true;
-    return;
-  }
-  a.vx = (dx / d) * speed;
-  a.vz = (dz / d) * speed;
-  a.vy = 0;
-  a.speed = speed;
-  a.leg = d;
-  a.gaitK = 1 / a.sp.walk;
-  a.yawT = Math.atan2(dx, dz);
-  a.mode = MODE_PADDLE;
-  a.anim = 'swim';
-}
-
-export function movePaddler(e: Eco, a: Animal): void {
-  const nx = a.x + a.vx * DT;
-  const nz = a.z + a.vz * DT;
-  const ix = Math.floor(nx);
-  const iz = Math.floor(nz);
-  if (ix !== a.cx || iz !== a.cz) {
-    const w = e.world;
-    const y = ix < 1 || iz < 1 || ix >= w.sx - 1 || iz >= w.sz - 1 ? -1 : surfaceNear(w, ix, iz, a.cy);
-    if (y < 0) {
-      halt(a);
-      a.failed = true;
-      a.nextThink = e.tick;
-      return;
-    }
-    a.cx = ix;
-    a.cy = y;
-    a.cz = iz;
-    a.y = y + FLOAT;
-    // What is overhead changes from one column of water to the next (a bough, a lily, a step in the river),
-    // and a bird takes wing when the floor of open air over it is not what it settled under: so keep that
-    // current as it paddles, or it flies up for no reason whenever it passes under anything.
-    a.perchFloor = airFloor(w, ix, iz);
-    e.hash.moved(a);
-  }
-  a.x = nx;
-  a.z = nz;
-  const step = a.speed * DT;
-  a.animTime += step * a.gaitK;
-  if (a.yaw !== a.yawT) turn(a, TURN);
-  a.leg -= step;
-  if (a.leg <= 0) {
-    halt(a);
-    a.arrived = true;
-    a.nextThink = e.tick;
-  }
-}
-
-/**
- * One tick for every animal: let those whose time has come think, then carry
- * each one forward. This is the hot loop of the whole simulation; an animal
- * standing still costs two comparisons and an addition.
- */
-export function advance(e: Eco, think: (e: Eco, a: Animal) => void): void {
-  const animals = e.animals;
-  const tick = e.tick;
-  // The list may grow (births) or shrink (a bird leaving for the winter) while it is walked.
-  for (let i = 0; i < animals.length; i++) {
-    const a = animals[i] as Animal;
-    if (tick >= a.nextThink) think(e, a);
-    const mode = a.mode;
-    if (mode === STILL) {
-      a.animTime += DT;
-      if (a.yaw !== a.yawT) turn(a, TURN);
-    } else if (mode === WALK) moveWalker(e, a);
-    else if (mode === FLY) moveFlier(e, a);
-    else if (mode === SWIM) moveSwimmer(e, a);
-    else movePaddler(e, a);
-  }
+  if (a.leg <= 0 && !aim(e, a)) giveUp(e, a);
 }
 
 /** Stand a walker at a point whose feet cell and surface height are known. */
@@ -449,6 +385,12 @@ export function placeWalker(e: Eco, a: Animal, x: number, cy: number, z: number,
   a.vx = 0;
   a.vz = 0;
   a.hasGoal = false;
+  // Wherever it was bound, it is not on that route any more.
+  a.route = null;
+  if (a.ask !== null) {
+    a.ask.dropped = true;
+    a.ask = null;
+  }
   e.hash.moved(a);
 }
 

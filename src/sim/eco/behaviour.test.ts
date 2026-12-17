@@ -364,11 +364,16 @@ describe('keeping away from people', () => {
     let nearest = Infinity;
     let ran = false;
     let reason = '';
+    let was = { x: target.x, z: target.z };
+    let towards = 0;
     rig.ticks(450, () => {
       // Walk straight at the animal, at a walking pace.
       const dx = target.x - person.x;
       const dz = target.z - person.z;
       const d = Math.hypot(dx, dz);
+      // How much of the gap the animal itself closed this tick.
+      if (ran) towards += Math.max(0, Math.hypot(was.x - person.x, was.z - person.z) - d);
+      was = { x: target.x, z: target.z };
       person.x += (dx / d) * 1.5 * SIM_DT;
       person.z += (dz / d) * 1.5 * SIM_DT;
       nearest = Math.min(nearest, d);
@@ -382,6 +387,8 @@ describe('keeping away from people', () => {
     // It never let the walker get near, and it has put distance between them.
     expect(nearest).toBeGreaterThan(9);
     expect(Math.hypot(target.x - person.x, target.z - person.z)).toBeGreaterThan(20);
+    // Flushed from its bed, it did not walk back to it and into the walker's arms.
+    expect(towards).toBeLessThan(6);
     // Its herd-mates within sight went too: none is left standing close to where the person now is.
     for (const v of rig.living('deer')) expect(Math.hypot(v.x - person.x, v.z - person.z)).toBeGreaterThan(12);
   });

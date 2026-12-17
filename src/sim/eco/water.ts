@@ -7,7 +7,8 @@
 import { WATER_SOURCE } from '../../world/blocks';
 import { forage, wait } from './brain';
 import { STRIDE, type WaterBody } from './habitat';
-import { halt, paddleTo, swimTo } from './motion';
+import { halt } from './motion';
+import { paddleTo, swimTo } from './movers';
 import { addAnimal, addGroup, closeGroup, kill } from './population';
 import { FISH, SPECIES, type Species } from './species';
 import type { Eco } from './state';
