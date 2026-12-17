@@ -1,7 +1,9 @@
 // A* over standable cells. A node is a feet cell; a move goes to one of the
 // eight neighbouring columns at the same level, one up or one down. A diagonal
 // is allowed only when both orthogonal cells are standable, so nobody cuts a
-// wall corner or squeezes past a door frame. The search is resumable: `run`
+// wall corner or squeezes past a door frame, and neither stands higher than
+// both ends of the step, so nobody's feet pass through the corner of a block
+// they are walking round (a hay bale, a step of the hillside). The search is resumable: `run`
 // spends a budget of expansions and returns, so a long route can be spread over
 // several ticks. All scratch storage is typed arrays owned by the instance.
 
@@ -249,7 +251,9 @@ export class AStar {
       const nx = x + diag[0];
       const nz = z + diag[1];
       const ny = this.reach(nx, y, nz, h0, upClear);
-      if (ny < 0 || Math.abs(ny - la) > 1 || Math.abs(ny - lb) > 1) continue;
+      // The feet are at the higher of the two ends as they pass the corner the four columns share.
+      const top = ny > y ? ny : y;
+      if (ny < 0 || la > top || lb > top || Math.abs(ny - la) > 1 || Math.abs(ny - lb) > 1) continue;
       if (!this.relax(node, nx, ny, nz, this.reachH, g, SQRT2, ny !== y)) return false;
     }
     return true;

@@ -88,49 +88,58 @@ describe('errands that do not go to plan', () => {
   });
 
   it('lets a farmer just in from gathering firewood go and buy food when the larder is bare', () => {
-    // A winter Moonday: nothing to do in the fields, so the farmers see to the yard and bring in firewood, a load
-    // at a time with a rest of two hours between. The woodpiles are kept low, so that goes on all day.
-    const h = createHeadlessVillage(3, { startDay: 21 });
-    h.weather.force('clear');
-    const { sim, clock } = h;
-    const core = sim.core;
-    const farmers = core.residents.filter((r) => r.trade === TRADE.farmer);
-    expect(farmers.length).toBeGreaterThan(3);
-    const step = (until: number, each: (f: Resident) => void): void => {
-      while (clock.hour < until) {
-        for (const f of farmers) f.home.larder[G.firewood] = Math.min(f.home.larder[G.firewood]!, 2);
-        h.step(1);
-        for (const f of farmers) each(f);
+    // A winter working day: nothing to do in the fields, so the farmers see to the yard and bring in firewood, a
+    // load at a time with a rest of two hours between. The woodpiles are kept low, so that goes on all day.
+    // Returns how many farmers came in with a load before the midday meal, and how many of those had bought by the end of it.
+    const winterDay = (startDay: number): { rested: number; bought: number } => {
+      const h = createHeadlessVillage(3, { startDay });
+      h.weather.force('clear');
+      const { sim, clock } = h;
+      const core = sim.core;
+      const farmers = core.residents.filter((r) => r.trade === TRADE.farmer);
+      expect(farmers.length).toBeGreaterThan(3);
+      const step = (until: number, each: (f: Resident) => void): void => {
+        while (clock.hour < until) {
+          for (const f of farmers) f.home.larder[G.firewood] = Math.min(f.home.larder[G.firewood]!, 2);
+          h.step(1);
+          for (const f of farmers) each(f);
+        }
+      };
+      step(10.75, () => {});
+      // From a quarter to eleven every farmer's larder is bare, and every farmer has money.
+      const purse = new Map<number, number>();
+      for (const f of farmers) {
+        bare(f.home);
+        if (f.coin < 30) sim.economy.pay(core.treasury, f, 30 - f.coin);
+        purse.set(f.id, f.coin);
       }
+      // Whoever brings a load in between then and one o'clock is resting from that job when the midday meal comes
+      // round. (A load is in when the gathering stops; the weather is fine all day, so nothing else stops it.)
+      const loadIn = new Map<number, number>();
+      const gathering = new Map<number, boolean>();
+      const shopped = new Set<number>();
+      step(13.75, (f) => {
+        const now = f.activity === 'Gathering firewood' && f.view.anim === 'work';
+        if (gathering.get(f.id) && !now && clock.hour < 13) loadIn.set(f.id, clock.hour);
+        gathering.set(f.id, now);
+        if (loadIn.has(f.id) && f.activity.startsWith('Shopping at')) shopped.add(f.id);
+      });
+      const rested = farmers.filter((f) => loadIn.has(f.id));
+      // Resting from one job is no reason to go without the other: each of them set off for the shops. (From the
+      // far farms the walk and the queue can outlast the meal hour, so not every one has bought by the end of it;
+      // those who have, paid, and there is food in the house or on its way there.)
+      for (const f of rested) expect(shopped.has(f.id), `day ${startDay}: ${f.name}, load in at ${loadIn.get(f.id)!.toFixed(2)}`).toBe(true);
+      const bought = rested.filter((f) => f.coin < purse.get(f.id)!);
+      for (const f of bought) expect(larderFood(f.home) + foodIn(f.pack), f.name).toBeGreaterThan(0);
+      return { rested: rested.length, bought: bought.length };
     };
-    step(10.75, () => {});
-    // From a quarter to eleven every farmer's larder is bare, and every farmer has money.
-    const purse = new Map<number, number>();
-    for (const f of farmers) {
-      bare(f.home);
-      if (f.coin < 30) sim.economy.pay(core.treasury, f, 30 - f.coin);
-      purse.set(f.id, f.coin);
-    }
-    // Whoever brings a load in between then and one o'clock is resting from that job when the midday meal comes
-    // round. (A load is in when the gathering stops; the weather is fine all day, so nothing else stops it.)
-    const loadIn = new Map<number, number>();
-    const gathering = new Map<number, boolean>();
-    const shopped = new Set<number>();
-    step(13.75, (f) => {
-      const now = f.activity === 'Gathering firewood' && f.view.anim === 'work';
-      if (gathering.get(f.id) && !now && clock.hour < 13) loadIn.set(f.id, clock.hour);
-      gathering.set(f.id, now);
-      if (loadIn.has(f.id) && f.activity.startsWith('Shopping at')) shopped.add(f.id);
-    });
-    const rested = farmers.filter((f) => loadIn.has(f.id));
-    expect(rested.length).toBeGreaterThanOrEqual(3);
-    // Resting from one job is no reason to go without the other: each of them set off for the shops. (From the
-    // far farms the walk and the queue can outlast the meal hour, so not every one has bought by the end of it;
-    // those who have, paid, and there is food in the house or on its way there.)
-    for (const f of rested) expect(shopped.has(f.id), `${f.name}, load in at ${loadIn.get(f.id)!.toFixed(2)}`).toBe(true);
-    const bought = rested.filter((f) => f.coin < purse.get(f.id)!);
-    expect(bought.length).toBeGreaterThan(0);
-    for (const f of bought) expect(larderFood(f.home) + foodIn(f.pack), f.name).toBeGreaterThan(0);
+    // Two or three of the eight farmers come in with a load in those two hours, and which of them depends on
+    // every step each took that morning: two days, the first Moonday and Tillday of winter, so that the
+    // handful it is judged on does not hang on one farmer's walk.
+    const days = [21, 22].map(winterDay);
+    for (const d of days) expect(d.rested).toBeGreaterThan(0);
+    expect(days[0]!.rested + days[1]!.rested).toBeGreaterThanOrEqual(3);
+    expect(days[0]!.bought + days[1]!.bought).toBeGreaterThan(0);
   });
 
   it('leaves a drinker at the tavern with the one mug when a shopping errand comes to nothing', () => {

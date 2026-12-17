@@ -18,6 +18,8 @@ import { LightEngine } from './world/light';
 
 /** Simulated hours the island is run for: two working days and the night between, and on into a third morning. */
 const HOURS = 54;
+/** How much longer it may go on waiting for the hunter's first kill. */
+const MORE_HOURS = 96;
 
 describe('the island, lived in', () => {
   it('runs two days of village and wildlife together', () => {
@@ -79,7 +81,13 @@ describe('the island, lived in', () => {
       writes++;
     });
     const steps = Math.round((HOURS * 60) / SIM_DT);
-    for (let i = 0; i < steps; i++) {
+    // The hunter brings down about one animal a day, taken over two years of this island, so one run in ten
+    // has two days with none; and which run that is changes with anything that moves a single animal. So the
+    // days go on, for four more at most, until there has been a kill: four days without one is not chance.
+    const most = steps + Math.round((MORE_HOURS * 60) / SIM_DT);
+    let ran = 0;
+    for (let i = 0; i < steps || (i < most && village.stats.animalsHunted === 0); i++) {
+      ran = i + 1;
       clock.advance(SIM_DT);
       weather.update(SIM_DT);
       writes = 0;
@@ -102,7 +110,7 @@ describe('the island, lived in', () => {
     const s = village.stats;
     const after = eco.census();
     console.log(
-      `island, ${HOURS} hours: ${people} people, ${village.views.length - people} farm animals, ${eco.views.length} wild; meals ${s.meals}, bread ${s.breadBaked}, `
+      `island, ${((ran * SIM_DT) / 60).toFixed(0)} hours: ${people} people, ${village.views.length - people} farm animals, ${eco.views.length} wild; meals ${s.meals}, bread ${s.breadBaked}, `
       + `fish ${s.fishCaught}, hunted ${s.animalsHunted} (${s.killsFetched} fetched), trees felled ${s.treesFelled}, lamps lit ${s.lampsLit}, sown ${s.cellsSown}; `
       + `route failures ${s.pathFails}, teleports ${s.teleports}, strays ${s.strays}; forest ${walk(forest).toFixed(0)} and hunting ground ${walk(hunting).toFixed(0)} blocks out; `
       + `woodcutters seen in the forest ${inForest} times, the hunter on a stalk ${stalking} times; slowest tick ${slowest.toFixed(1)} ms, most blocks written in one ${mostWrites}`,

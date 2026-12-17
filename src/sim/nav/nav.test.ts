@@ -34,8 +34,12 @@ function illegalStep(world: World, p: Path): string {
       const px = p.xs[i - 1]!;
       const py = p.ys[i - 1]!;
       const pz = p.zs[i - 1]!;
-      const side = (cx: number, cz: number): boolean => [py - 1, py, py + 1].some((cy) => isStandable(world, cx, cy, cz, VILLAGER_WALK));
-      if (!side(px + dx, pz) || !side(px, pz + dz)) return `step ${i} cuts a corner`;
+      // The level at which each column the step passes between can be stood in, or 99 when it cannot be.
+      const side = (cx: number, cz: number): number => [py - 1, py, py + 1].find((cy) => isStandable(world, cx, cy, cz, VILLAGER_WALK)) ?? 99;
+      const a = side(px + dx, pz);
+      const b = side(px, pz + dz);
+      if (a === 99 || b === 99) return `step ${i} cuts a corner`;
+      if (Math.max(a, b) > Math.max(py, y)) return `step ${i} passes the corner of a block that stands above the walker's feet`;
     }
   }
   return '';
@@ -67,6 +71,35 @@ describe('pathfinding', () => {
     expect(illegalStep(world, p!)).toBe('');
     expect(p!.length).toBeGreaterThan(25);
     for (let i = 0; i < p!.length; i++) expect(p!.xs[i] === 20 && p!.zs[i]! >= 10 && p!.zs[i]! <= 40).toBe(false);
+  });
+
+  it('goes round the corner of a block that stands a step higher, and nobody walking the route is ever inside it', () => {
+    const world = createFlatWorld(64, 64, 31);
+    // A hay bale on the floor: it can be stood on, so the columns either side of it are "standable", a step up.
+    world.set(15, G, 15, B.hay_bale);
+    const nav = new Navigator(world);
+    const p = find(nav, [15, G, 14], [16, G, 15]);
+    expect(p).not.toBeNull();
+    expect(illegalStep(world, p!)).toBe('');
+    // Not the one diagonal step past its corner: out and round.
+    expect(p!.length).toBe(3);
+    // Walked in every lane a villager may keep to, the feet are never in the bale.
+    const doors = new Doors(world);
+    for (const lane of [[0.18, 0.18], [-0.18, 0.18], [0.18, -0.18], [-0.18, -0.18], [0, 0]] as const) {
+      const far = find(nav, [12, G, 12], [18, G, 18]);
+      expect(far).not.toBeNull();
+      expect(illegalStep(world, far!)).toBe('');
+      const v = view(12, G, 12);
+      const m = createMover(v, 1.5, 1.5, true, VILLAGER_WALK, lane[0], lane[1]);
+      startPath(m, far!, world, doors);
+      const inside: string[] = [];
+      for (let t = 0; t < 2000 && stepMover(m, world, doors) === MOVE_WALKING; t++) {
+        if (world.get(Math.floor(v.x), Math.floor(v.y + 0.3), Math.floor(v.z)) !== B.air) inside.push(`${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}`);
+      }
+      expect(inside).toEqual([]);
+      expect(Math.floor(v.x)).toBe(18);
+      expect(Math.floor(v.z)).toBe(18);
+    }
   });
 
   it('prefers a made path to open grass and avoids crossing a field', () => {
