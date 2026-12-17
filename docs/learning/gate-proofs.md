@@ -50,3 +50,11 @@ A gate counts only once it has been made to fail by reintroducing the defect it 
 - Seen red: 2026-12-16, with `src/render/shaders/water.ts` and `src/render/renderer.ts` put back as they were before the change: a square stood 0.51% apart from its neighbours, against a limit of 1.2%; with the change, 2.11%.
 - A first version of the measure was wrong twice over and is worth remembering: it took the spread of squares along a row, which the lens's darkened corners alone bring to several per cent, and it measured the lower half of the frame, where the camera looks down into deep water and sees its colour and not its surface.
 - Commit before the gate: c1c9ed3.
+
+## The island's wild life holds together for two years without help from beyond the map
+
+- Gate: `holds together for 2 years without help from beyond the map` in `src/life.wild.test.ts`, run with `ECO_SOAK_YEARS=2`; left alone it runs a spring. The real island and its village, as `src/life.test.ts` builds them.
+- Defect: [the wild life did not hold together](defect-register.md#the-wild-life-did-not-hold-together-2026-12-16).
+- Seen red: 2026-12-17, with walkers that never ask for a route (`routeTo` in `src/sim/eco/travel.ts` giving up at once, M1's defect put back), in a copy of the source: nine wolves starved, the first on day 23 with deer at 40 of 50, boar at 15 of 28 and ibex at 14 of 16, and six came in from beyond the map to replace them, as M1 first found; four foxes starved as well. The spring alone passed against it: that defect takes longer than a spring to show, which is why the long run is the gate.
+- With the code as it is: two years in 104 s, nothing from beyond the map, no wolf starved, and every kind at 0.86 of its start or more (boar, 12 from 14, the lowest).
+- Commit before the gate: c00f532.
