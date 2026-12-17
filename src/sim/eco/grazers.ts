@@ -9,7 +9,8 @@
 import { B } from '../../world/blocks';
 import { standCellNear } from '../../world/walk';
 import { alarmGroup, eatFood, findFood, fleeFrom, followMother, passOver, runSpeed, wait } from './brain';
-import { comeDown, goUp } from './climbing';
+import { comeDown, goUp, treeFoot } from './climbing';
+import type { Spot } from './habitat';
 import { WALK_OPT, footingOk, halt, unstick, walkTo } from './motion';
 import { changeGroup, courting, readyMale, suitFailed } from './population';
 import { H_MEADOW } from './country';
@@ -68,7 +69,12 @@ function onMast(e: Eco, a: Animal): boolean {
   return w.get(a.cx, a.cy - 1, a.cz) === B.forest_floor || (a.sp.climbs && w.height(a.cx, a.cz) > a.cy + 1);
 }
 
-/** Take fright: rabbits bolt for the warren, the rest run straight away from the danger. */
+/** How far a squirrel dashes for a tree that is not its own. */
+const DASH = 8;
+/** Scratch for the trunk it dashes for. */
+const REFUGE: Spot = { x: 0, y: 0, z: 0 };
+
+/** Take fright: rabbits bolt for the warren, squirrels up the nearest tree, the rest run straight away from the danger. */
 function bolt(e: Eco, a: Animal, fx: number, fz: number, why: number): void {
   if (a.sp.groupType !== GT_WARREN) {
     fleeFrom(e, a, fx, fz, why);
@@ -78,7 +84,19 @@ function bolt(e: Eco, a: Animal, fx: number, fz: number, why: number): void {
   a.why = why;
   a.until = e.now + 10;
   a.hasFood = false;
-  if (walkTo(e, a, seatX(a), seatZ(a), runSpeed(e, a), 0.7)) wait(e, a, 0.6);
+  let tx = seatX(a);
+  let tz = seatZ(a);
+  // A squirrel goes up the nearest trunk, not across the open to its own: that run is what the fox and the hawk wait
+  // for. Not one that takes it towards what frightened it.
+  if (a.sp.climbs && treeFoot(e, a.x, a.z, DASH, REFUGE)) {
+    const closer = Math.hypot(REFUGE.x - a.x, REFUGE.z - a.z) < Math.hypot(tx - a.x, tz - a.z);
+    const away = Math.hypot(REFUGE.x - fx, REFUGE.z - fz) > Math.hypot(a.x - fx, a.z - fz) - 1;
+    if (closer && away) {
+      tx = REFUGE.x;
+      tz = REFUGE.z;
+    }
+  }
+  if (walkTo(e, a, tx, tz, runSpeed(e, a), 0.7)) wait(e, a, 0.6);
   else if (a.arrived) enterBurrow(e, a, e.rng.range(10, 22));
   else fleeFrom(e, a, fx, fz, why);
 }

@@ -108,14 +108,18 @@ function cling(a: Animal, side: number, y: number, yaw: number): void {
 }
 
 /**
- * Start up the tree its group lives by, from beside it. Returns false when the
- * tree is not there any more, and the caller hides it as best it can.
+ * Start up a tree from beside it: the one it ran for, when it got there, and
+ * otherwise the tree its group lives by. Returns false when there is no such
+ * tree any more, and the caller hides it as best it can.
  */
 export function goUp(e: Eco, a: Animal): boolean {
+  if (a.arrived && climbFrom(e, a, Math.floor(a.gx), Math.floor(a.gz))) return true;
+  return climbFrom(e, a, Math.floor(a.group.hx), Math.floor(a.group.hz));
+}
+
+/** Start up the trunk beside the foot of a tree in column (cx, cz), from near it. */
+function climbFrom(e: Eco, a: Animal, cx: number, cz: number): boolean {
   const w = e.world;
-  const g = a.group;
-  const cx = Math.floor(g.hx);
-  const cz = Math.floor(g.hz);
   const cy = standCellNear(w, cx, cz, a.cy, 2, WALK_OPT);
   if (cy < 0) return false;
   const side = trunkBeside(e, cx, cy, cz);

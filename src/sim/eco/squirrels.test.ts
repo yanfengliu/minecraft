@@ -6,12 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { B, IS_LOG } from '../../world/blocks';
 import { standHeight } from '../../world/walk';
 import type { EntityView } from '../api';
-import { comeDown, goUp, hasTree } from './climbing';
+import { alarmGroup } from './brain';
+import { comeDown, goUp, hasTree, treeFoot } from './climbing';
+import type { Spot } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { kill } from './population';
 import type { Eco } from './state';
 import { NO_ANIMALS, type Rig, makeRig, misplaced } from './testkit';
-import { type Animal, DIED_AGE, type Group, MODE_CLIMB, ST_HIDE, ST_IDLE, ST_STALK } from './types';
+import { type Animal, DIED_AGE, type Group, MODE_CLIMB, ST_HIDE, ST_IDLE, ST_STALK, WHY_PREDATOR } from './types';
 
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
@@ -95,13 +97,14 @@ describe('squirrels and their trees', () => {
     for (const a of all) expect(a.hidden, `#${a.id} about by day`).toBe(false);
   });
 
-  it('one that sees a person goes up its tree, and comes down when the person has gone', () => {
+  it('one that sees a person goes up a tree, and comes down when the person has gone', () => {
     const player = { x: 5, y: 40, z: 250 };
     const rig = makeRig({ ...only({ squirrel: 3 }), startDay: 8, startHour: 11, player, weather: 'clear' });
     rig.ticks(300);
     const target = squirrels(rig).find((a) => !a.hidden && a.mode !== MODE_CLIMB) as Animal;
     expect(target).toBeDefined();
     const g = target.group;
+    const from = { x: target.x, z: target.z };
     player.x = target.x + 5;
     player.z = target.z + 2;
     player.y = target.y;
@@ -115,10 +118,13 @@ describe('squirrels and their trees', () => {
     }
     expect(climbed, 'seen going up the trunk').toBe(true);
     expect(target.hidden).toBe(true);
-    expect(Math.hypot(target.x - g.hx, target.z - g.hz)).toBeLessThan(1.5);
+    // Its own tree, or one nearer to hand.
+    const tree = { x: target.x, z: target.z };
+    expect(hasTree(state(rig), tree.x, tree.z)).toBe(true);
+    expect(Math.hypot(tree.x - from.x, tree.z - from.z)).toBeLessThanOrEqual(Math.hypot(g.hx - from.x, g.hz - from.z) + 1.5);
     // It stays up while the person stands under the tree.
-    player.x = g.hx + 2;
-    player.z = g.hz;
+    player.x = tree.x + 2;
+    player.z = tree.z;
     rig.ticks(600);
     expect(target.hidden).toBe(true);
     // And is down again within a minute or two of being left alone.
@@ -130,6 +136,47 @@ describe('squirrels and their trees', () => {
       down = !target.hidden && target.mode !== MODE_CLIMB;
     }
     expect(down).toBe(true);
+    expect(misplaced(rig.world, rig.eco.views)).toEqual([]);
+  });
+
+  it('one frightened far from its own tree goes up the one beside it, not across the open to its own', () => {
+    const rig = makeRig({ ...only({ squirrel: 3 }), startDay: 8, startHour: 11, weather: 'clear' });
+    const e = state(rig);
+    rig.ticks(300);
+    const target = squirrels(rig).find((a) => !a.hidden && a.mode !== MODE_CLIMB) as Animal;
+    expect(target).toBeDefined();
+    const g = target.group;
+    // Another tree well away from its own, and a place on open ground three steps from the foot of it.
+    const tree: Spot = { x: 0, y: 0, z: 0 };
+    let start: [number, number, number] | null = null;
+    for (let z = 8; z < rig.world.sz - 8 && !start; z += 3) {
+      for (let x = 8; x < rig.world.sx - 8 && !start; x += 3) {
+        if (Math.hypot(x - g.hx, z - g.hz) < 30 || !treeFoot(e, x, z, 1, tree)) continue;
+        for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]] as const) {
+          const cx = Math.floor(tree.x) + dx;
+          const cz = Math.floor(tree.z) + dz;
+          if (e.trails.map.levelAt(cx, cz) === tree.y && e.trails.map.roomy(cx, cz)) {
+            start = [cx, tree.y, cz];
+            break;
+          }
+        }
+      }
+    }
+    expect(start).not.toBeNull();
+    const [cx, cy, cz] = start as [number, number, number];
+    placeWalker(e, target, cx + 0.5, cy, cz + 0.5, standHeight(e.world, cx, cy, cz, WALK_OPT));
+    // A fox breaks cover on the far side of it from the tree.
+    alarmGroup(e, g, cx + 0.5 + (cx + 0.5 - tree.x) * 3, cz + 0.5 + (cz + 0.5 - tree.z) * 3, WHY_PREDATOR);
+    let climbed = false;
+    for (let i = 0; i < 300 && !target.hidden; i++) {
+      rig.ticks(1);
+      if (target.mode === MODE_CLIMB) climbed = true;
+    }
+    expect(climbed, 'seen going up a trunk').toBe(true);
+    expect(target.hidden).toBe(true);
+    // Up a tree within a few steps of where it was frightened, not its own thirty and more off.
+    expect(Math.hypot(target.x - (cx + 0.5), target.z - (cz + 0.5))).toBeLessThan(5);
+    expect(Math.hypot(target.x - g.hx, target.z - g.hz)).toBeGreaterThan(25);
     expect(misplaced(rig.world, rig.eco.views)).toEqual([]);
   });
 
