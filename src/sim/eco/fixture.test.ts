@@ -180,6 +180,85 @@ describe('habitat survey of the fixture', () => {
     expect(habitat.crossesWater(200, 150, 220, 170)).toBe(false);
   });
 
+  it('finds the water on every straight line that passes over any, whichever way the line runs', () => {
+    // What it should say, worked out the slow way: is any cell of the map that the line touches, other than the
+    // two its ends are in, water? A cell is a square of STRIDE blocks.
+    const wet = (cx: number, cz: number): boolean => {
+      const c = habitat.classAt(cx * STRIDE + 0.5, cz * STRIDE + 0.5);
+      return c === H_SEA || c === H_FRESH;
+    };
+    const slow = (x0: number, z0: number, x1: number, z1: number): boolean => {
+      const c0 = [Math.floor(x0 / STRIDE), Math.floor(z0 / STRIDE)];
+      const c1 = [Math.floor(x1 / STRIDE), Math.floor(z1 / STRIDE)];
+      for (let cz = Math.min(c0[1] as number, c1[1] as number); cz <= Math.max(c0[1] as number, c1[1] as number); cz++) {
+        for (let cx = Math.min(c0[0] as number, c1[0] as number); cx <= Math.max(c0[0] as number, c1[0] as number); cx++) {
+          if ((cx === c0[0] && cz === c0[1]) || (cx === c1[0] && cz === c1[1]) || !wet(cx, cz)) continue;
+          // Where along the line (0 to 1) it is within this cell's span of x, and of z: touching it if the two overlap.
+          let lo = 0;
+          let hi = 1;
+          for (const [p, d, a] of [[x0, x1 - x0, cx * STRIDE], [z0, z1 - z0, cz * STRIDE]] as const) {
+            if (d === 0) {
+              if (p < a || p > a + STRIDE) lo = 2;
+              continue;
+            }
+            const t0 = (a - p) / d;
+            const t1 = (a + STRIDE - p) / d;
+            lo = Math.max(lo, Math.min(t0, t1));
+            hi = Math.min(hi, Math.max(t0, t1));
+          }
+          if (lo <= hi) return true;
+        }
+      }
+      return false;
+    };
+    const rng = new Rng(21);
+    let over = 0;
+    let clear = 0;
+    const wrong: string[] = [];
+    const check = (x0: number, z0: number, x1: number, z1: number): void => {
+      const want = slow(x0, z0, x1, z1);
+      if (want) over++;
+      else clear++;
+      if (habitat.crossesWater(x0, z0, x1, z1) !== want) wrong.push(`${x0},${z0} to ${x1},${z1}: should be ${want}`);
+      if (habitat.crossesWater(x1, z1, x0, z0) !== want) wrong.push(`${x1},${z1} to ${x0},${z0}: should be ${want}`);
+    };
+    // Lines across the river and the pond at every slant, long and short, between any two points...
+    for (let i = 0; i < 3000; i++) {
+      const x0 = rng.range(40, 135);
+      const z0 = rng.range(30, 110);
+      const reach = i % 3 === 0 ? 12 : 90;
+      check(x0, z0, x0 + rng.range(-reach, reach), z0 + rng.range(-reach, reach));
+    }
+    // ...and between the places things are: the middles of cells, where a line often runs exactly through corners.
+    for (let i = 0; i < 3000; i++) {
+      const x0 = rng.int(48) * STRIDE + 40.5;
+      const z0 = rng.int(40) * STRIDE + 30.5;
+      check(x0, z0, x0 + (rng.int(41) - 20) * STRIDE, z0 + (rng.int(41) - 20) * STRIDE);
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    expect(wrong.length).toBe(0);
+    expect(over).toBeGreaterThan(1500);
+    expect(clear).toBeGreaterThan(1500);
+    // The line that was once let through: the river runs aslant here, and points two blocks apart stepped over it.
+    expect(habitat.crossesWater(95, 187, 72, 5)).toBe(true);
+    // Water at the very end of a line is not water between: a line from dry ground, corner to corner over dry
+    // cells, to the middle of a cell of water.
+    let ended = 0;
+    for (let cz = 20; cz < 60; cz++) {
+      for (let cx = 20; cx < 70; cx++) {
+        if (!wet(cx, cz)) continue;
+        const dry = [[1, 1], [2, 2], [1, 0], [0, 1], [2, 1], [1, 2]].every(([i, j]) => !wet(cx - (i as number), cz - (j as number)));
+        if (!dry) continue;
+        ended++;
+        const x = cx * STRIDE + STRIDE / 2;
+        const z = cz * STRIDE + STRIDE / 2;
+        expect(habitat.crossesWater(x - 2 * STRIDE, z - 2 * STRIDE, x, z)).toBe(false);
+        expect(habitat.crossesWater(x, z, x - 2 * STRIDE, z - 2 * STRIDE)).toBe(false);
+      }
+    }
+    expect(ended).toBeGreaterThan(3);
+  });
+
   it('follows a wood that is felled', () => {
     const w = FIXTURE.woods[2];
     const before = habitat.total[H_WOOD] as number;

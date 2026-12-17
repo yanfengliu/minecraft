@@ -423,14 +423,54 @@ export class Habitat {
     return true;
   }
 
-  /** True when the straight line between two points passes over water. */
+  private wet(cx: number, cz: number): boolean {
+    if (cx < 0 || cz < 0 || cx >= this.hx || cz >= this.hz) return false;
+    const c = this.cls[cz * this.hx + cx] as number;
+    return c === H_SEA || c === H_FRESH;
+  }
+
+  /**
+   * True when the straight line between two points passes over water. Every
+   * cell of the map the line goes through is looked at, between the two the
+   * points themselves are in. Taken at points a cell apart along the line, a
+   * stream running aslant was stepped over where two of its cells meet at a
+   * corner, and what lay beyond it passed for being on the near bank.
+   */
   crossesWater(x0: number, z0: number, x1: number, z1: number): boolean {
+    let cx = Math.floor(x0 / STRIDE);
+    let cz = Math.floor(z0 / STRIDE);
+    const ex = Math.floor(x1 / STRIDE);
+    const ez = Math.floor(z1 / STRIDE);
     const dx = x1 - x0;
     const dz = z1 - z0;
-    const steps = Math.ceil(Math.hypot(dx, dz) / STRIDE);
-    for (let k = 1; k < steps; k++) {
-      const c = this.classAt(x0 + (dx * k) / steps, z0 + (dz * k) / steps);
-      if (c === H_SEA || c === H_FRESH) return true;
+    const sx = dx > 0 ? 1 : -1;
+    const sz = dz > 0 ? 1 : -1;
+    // How far along the line, as a share of it, the next edge of a cell is met in x and in z, and from one to the next.
+    const stepX = dx === 0 ? Infinity : STRIDE / Math.abs(dx);
+    const stepZ = dz === 0 ? Infinity : STRIDE / Math.abs(dz);
+    let tx = dx === 0 ? Infinity : ((cx + (dx > 0 ? 1 : 0)) * STRIDE - x0) / dx;
+    let tz = dz === 0 ? Infinity : ((cz + (dz > 0 ? 1 : 0)) * STRIDE - z0) / dz;
+    // Steps from cell to cell still to take before the line is in the cell it ends in.
+    let n = Math.abs(ex - cx) + Math.abs(ez - cz);
+    while (n > 1) {
+      if (Math.abs(tx - tz) < 1e-9) {
+        // Through the corner where four cells meet: it passes between two of them, and either being water counts.
+        if (this.wet(cx + sx, cz) || this.wet(cx, cz + sz)) return true;
+        cx += sx;
+        cz += sz;
+        tx += stepX;
+        tz += stepZ;
+        n -= 2;
+      } else if (tx < tz) {
+        cx += sx;
+        tx += stepX;
+        n--;
+      } else {
+        cz += sz;
+        tz += stepZ;
+        n--;
+      }
+      if (n > 0 && this.wet(cx, cz)) return true;
     }
     return false;
   }
