@@ -19,7 +19,7 @@ import { ACT_FEED, ACT_SLEEP, FOOD_BERRY, FOX, RABBIT, SQUIRREL, bit } from './s
 import type { Eco } from './state';
 import { pursue, travelClear, underWay } from './travel';
 import {
-  type Animal, DIED_PREDATOR, type Group, MODE_STILL, MODE_WALK, ST_CHASE, ST_COURT, ST_EAT, ST_FEED, ST_FLEE, ST_HIDE, ST_HUNT,
+  type Animal, DIED_PREDATOR, type Group, MODE_CLIMB, MODE_STILL, MODE_WALK, ST_CHASE, ST_COURT, ST_EAT, ST_FEED, ST_FLEE, ST_HIDE, ST_HUNT,
   ST_IDLE, ST_REST, ST_SEEK, ST_STALK, ST_WANDER, WHY_DAY, WHY_FED, WHY_HUNGRY, WHY_PERSON, WHY_PREDATOR, WHY_RAIN,
   WHY_STARVING, WHY_TIRED,
 } from './types';
@@ -136,8 +136,8 @@ function huntAlone(e: Eco, a: Animal): void {
   a.why = a.hunger > 0.85 ? WHY_STARVING : WHY_HUNGRY;
 
   const prey = a.prey;
-  if (prey && (!prey.alive || prey.state === ST_HIDE)) {
-    // Gone to ground. There are others.
+  if (prey && (!prey.alive || prey.state === ST_HIDE || prey.mode === MODE_CLIMB)) {
+    // Gone to ground, or a squirrel gone up its trunk out of reach. There are others.
     a.prey = null;
     halt(a);
     a.state = ST_REST;
@@ -256,7 +256,7 @@ function rabbitInReach(e: Eco, a: Animal): Animal | null {
   let bestD = Infinity;
   for (let i = 0; i < n; i++) {
     const p = e.found[i] as Animal;
-    if (p.state === ST_HIDE || (p.sp.index === RABBIT && p.group.members.length < WORTH_STALKING)) continue;
+    if (p.state === ST_HIDE || p.mode === MODE_CLIMB || (p.sp.index === RABBIT && p.group.members.length < WORTH_STALKING)) continue;
     const d = (p.x - a.x) * (p.x - a.x) + (p.z - a.z) * (p.z - a.z);
     if (d < bestD) {
       bestD = d;

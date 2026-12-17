@@ -4,12 +4,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { B, IS_LOG } from '../../world/blocks';
+import { standHeight } from '../../world/walk';
 import type { EntityView } from '../api';
-import { hasTree } from './climbing';
+import { comeDown, goUp, hasTree } from './climbing';
+import { WALK_OPT, placeWalker } from './motion';
 import { kill } from './population';
 import type { Eco } from './state';
 import { NO_ANIMALS, type Rig, makeRig, misplaced } from './testkit';
-import { type Animal, DIED_AGE, type Group, MODE_CLIMB } from './types';
+import { type Animal, DIED_AGE, type Group, MODE_CLIMB, ST_HIDE, ST_IDLE, ST_STALK } from './types';
 
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
@@ -252,5 +254,50 @@ describe('how squirrels live', () => {
     expect(bodies.size).toBeGreaterThanOrEqual(row.killed);
     // Foxes do not clear the woods of them.
     expect(row.count).toBeGreaterThanOrEqual(6);
+  });
+
+  it('a fox at the foot of the trunk gives up the squirrel coming down it, and does not take it off the bark', () => {
+    const rig = makeRig({ ...only({ squirrel: 3, fox: 1 }), startDay: 8, startHour: 10, weather: 'clear' });
+    const e = state(rig);
+    rig.ticks(300);
+    const fox = rig.living('fox')[0] as unknown as Animal;
+    expect(fox).toBeDefined();
+    const problems: string[] = [];
+    let trials = 0;
+    for (let round = 0; round < 3; round++) {
+      for (const sq of squirrels(rig)) {
+        if (!sq.alive) continue;
+        // Up its tree out of sight, then down it again with the fox waiting at the foot, hungry and with its eye on it.
+        if (sq.hidden || sq.mode === MODE_CLIMB) continue;
+        sq.state = ST_HIDE;
+        sq.until = e.now + 1000;
+        if (!goUp(e, sq)) continue;
+        for (let i = 0; i < 100 && !sq.hidden; i++) rig.ticks(1);
+        expect(sq.hidden).toBe(true);
+        sq.state = ST_IDLE;
+        expect(comeDown(e, sq)).toBe(true);
+        placeWalker(e, fox, sq.cx + 0.5, sq.cy, sq.cz + 0.5, standHeight(e.world, sq.cx, sq.cy, sq.cz, WALK_OPT));
+        fox.hunger = 0.9;
+        fox.nextHunt = 0;
+        fox.prey = sq;
+        fox.state = ST_STALK;
+        fox.nextThink = e.tick;
+        trials++;
+        let droppedOnBark = false;
+        for (let i = 0; i < 100 && sq.mode === MODE_CLIMB; i++) {
+          const up = sq.y - sq.gy;
+          rig.ticks(1);
+          if (!sq.alive) problems.push(`#${sq.id} taken off the bark ${up.toFixed(1)} m up`);
+          if (sq.mode === MODE_CLIMB && fox.prey !== sq) droppedOnBark = true;
+        }
+        if (!droppedOnBark && sq.alive) problems.push(`#${sq.id} still in the fox's eye at the foot of the trunk`);
+        // Fed, so that it leaves this one alone on the ground and is ready for the next.
+        fox.prey = null;
+        fox.hunger = 0;
+      }
+    }
+    expect(problems).toEqual([]);
+    expect(trials).toBeGreaterThanOrEqual(6);
+    expect(misplaced(rig.world, rig.eco.views)).toEqual([]);
   });
 });
