@@ -62,7 +62,7 @@ export interface NavStats {
  * as much to cross, and a cell of open ground costs more to wade with every
  * sixteenth of water that comes into it.
  */
-const WALK_SIGNATURE = (() => {
+export const WALK_SIGNATURE = (() => {
   const sig = new Uint16Array(STATE_COUNT);
   const ids = new Map<string, number>();
   for (let s = 0; s < STATE_COUNT; s++) {

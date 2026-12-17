@@ -11,5 +11,8 @@ export {
   MOVE_ARRIVED, MOVE_BLOCKED, MOVE_WALKING, createMover, faceToward, placeMover, startPath, stepMover, stopMover,
 } from './follower';
 export type { Mover } from './follower';
-export { Navigator, PATH_FAILED, PATH_FOUND, PATH_PENDING } from './navigator';
+export { Navigator, PATH_FAILED, PATH_FOUND, PATH_PENDING, WALK_SIGNATURE } from './navigator';
+export { COARSE_FAILED, COARSE_FOUND, COARSE_IDLE, COARSE_RUNNING, Regions } from './regions';
+export type { Waypoints } from './regions';
+export { WalkGrid } from './walkgrid';
 export type { NavOptions, NavStats, PathRequest } from './navigator';

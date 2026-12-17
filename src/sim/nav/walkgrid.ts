@@ -20,10 +20,13 @@ export class WalkGrid {
   private readonly heights: Float32Array;
   private readonly costs: Float32Array;
   private readonly shift: number;
+  private readonly barred: ((x: number, z: number) => boolean) | null;
 
-  constructor(world: World, opt: WalkOptions, bits = 17) {
+  /** `barred` names columns nobody on this grid may stand in, whatever the ground is like: ground a wild animal keeps off. */
+  constructor(world: World, opt: WalkOptions, bits = 17, barred: ((x: number, z: number) => boolean) | null = null) {
     this.world = world;
     this.opt = opt;
+    this.barred = barred;
     this.keys = new Int32Array(1 << bits).fill(-1);
     this.heights = new Float32Array(1 << bits);
     this.costs = new Float32Array(1 << bits);
@@ -36,7 +39,7 @@ export class WalkGrid {
     const s = Math.imul(key, 0x9e3779b1) >>> this.shift;
     if (this.keys[s] !== key) {
       const world = this.world;
-      const h = standHeight(world, x, y, z, this.opt);
+      const h = this.barred !== null && this.barred(x, z) ? NaN : standHeight(world, x, y, z, this.opt);
       this.keys[s] = key;
       this.heights[s] = h;
       if (h === h) {

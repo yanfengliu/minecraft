@@ -37,6 +37,21 @@ export class AStar {
   state = SEARCH_IDLE;
   /** Expansions spent on the current search so far. */
   expansions = 0;
+  /**
+   * Heuristic cost per cell of straight-line distance. Above the cheapest
+   * step the search stops looking for the best way and heads for the goal,
+   * spreading out only where something is in the way: many times fewer
+   * expansions across open country, for a route a little longer than the best.
+   */
+  greed = H_SCALE;
+  /**
+   * Whether a step up or down needs a third clear cell overhead, as it does
+   * for a walker that fills both cells of its height. A low animal ducks under
+   * what a villager would knock its head on.
+   */
+  headroom = true;
+  /** After a failed search: true when every cell that could be reached was tried, false when the budget ran out first. */
+  dry = false;
 
   private readonly world: World;
   private readonly grid: WalkGrid;
@@ -94,10 +109,15 @@ export class AStar {
     this.heapF = new Float64Array(this.cap * 2);
   }
 
-  /** Start a search between two feet cells. Fails at once when either end cannot be stood in. */
-  begin(sx: number, sy: number, sz: number, gx: number, gy: number, gz: number, maxExpansions: number): void {
+  /**
+   * Start a search between two feet cells. Fails at once when either end
+   * cannot be stood in, or when `probe` is set and the goal is walled in; a
+   * caller that already knows the goal can be reached saves the probe.
+   */
+  begin(sx: number, sy: number, sz: number, gx: number, gy: number, gz: number, maxExpansions: number, probe = true): void {
     this.expansions = 0;
     this.limit = maxExpansions;
+    this.dry = false;
     this.goalNode = -1;
     this.gx = gx;
     this.gz = gz;
@@ -109,7 +129,7 @@ export class AStar {
       return;
     }
     const startKey = packCell(sx, sy, sz);
-    if (startKey !== this.goalKey && this.goalEnclosed(gx, gy, gz, goalH, startKey)) {
+    if (probe && startKey !== this.goalKey && this.goalEnclosed(gx, gy, gz, goalH, startKey)) {
       this.state = SEARCH_FAILED;
       return;
     }
@@ -127,6 +147,7 @@ export class AStar {
     let used = 0;
     while (used < budget) {
       if (this.heapSize === 0 || this.expansions >= this.limit) {
+        this.dry = this.heapSize === 0;
         this.state = SEARCH_FAILED;
         break;
       }
@@ -171,7 +192,7 @@ export class AStar {
   private heuristic(x: number, z: number): number {
     const dx = Math.abs(x - this.gx);
     const dz = Math.abs(z - this.gz);
-    return (dx > dz ? dx + 0.4142 * dz : dz + 0.4142 * dx) * H_SCALE;
+    return (dx > dz ? dx + 0.4142 * dz : dz + 0.4142 * dx) * this.greed;
   }
 
   /**
@@ -196,7 +217,7 @@ export class AStar {
       }
     }
     h = grid.height(x, y - 1, z);
-    if (h === h && h0 - h <= MAX_STEP && isClear(this.world.get(x, y + 1, z))) {
+    if (h === h && h0 - h <= MAX_STEP && (!this.headroom || isClear(this.world.get(x, y + 1, z)))) {
       this.reachH = h;
       return y - 1;
     }
@@ -211,7 +232,7 @@ export class AStar {
     const y = key >> 20;
     const g = this.nodeG[node] as number;
     const h0 = this.nodeH[node] as number;
-    const upClear = isClear(this.world.get(x, y + 2, z));
+    const upClear = !this.headroom || isClear(this.world.get(x, y + 2, z));
     const lev = this.lev;
     for (let d = 0; d < 4; d++) {
       const nx = x + (ORTH_X[d] as number);
@@ -267,7 +288,7 @@ export class AStar {
       const x = key & 1023;
       const z = (key >> 10) & 1023;
       const y = key >> 20;
-      const upClear = isClear(this.world.get(x, y + 2, z));
+      const upClear = !this.headroom || isClear(this.world.get(x, y + 2, z));
       for (let d = 0; d < 4; d++) {
         const nx = x + (ORTH_X[d] as number);
         const nz = z + (ORTH_Z[d] as number);
