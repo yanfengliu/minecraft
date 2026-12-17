@@ -1,6 +1,6 @@
 # A wider, coherent wildlife ecosystem
 
-Status: active
+Status: complete
 Owner: Claude (main session)
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -34,12 +34,12 @@ New species are rows in the species table with a guild mind. Per-species numbers
 
 ## Acceptance criteria
 
-- [ ] Over two simulated years of the real island with the village, no species needs arrivals from beyond the map, none ends below half of its starting number, and no wolf starves while deer, boar or ibex are at half their cap or more. Checked by a headless island test.
-- [ ] A walker sent to a place it can reach arrives: a test puts a wall or a crag between an animal and its goal and it walks round. Wild animals still never enter the avoided areas.
-- [ ] Flowers at midsummer of the second year are within a third of their number at midsummer of the first. Checked by a flora test.
-- [ ] Each new species is present after two years, breeds, eats what the spec says it eats, and shows in the census, the inspector and the wildlife panel. Checked by soak and behaviour tests on the fixture and by the island test.
-- [ ] Each new species has been looked at in captures of the running game: standing, moving, and doing the thing it is known for.
-- [ ] `npm run verify` passes on the final tree.
+- [x] Over two simulated years of the real island with the village, no species needs arrivals from beyond the map, none ends below half of its starting number, and no wolf starves while deer, boar or ibex are at half their cap or more. Checked by a headless island test.
+- [x] A walker sent to a place it can reach arrives: a test puts a wall or a crag between an animal and its goal and it walks round. Wild animals still never enter the avoided areas.
+- [x] Flowers at midsummer of the second year are within a third of their number at midsummer of the first. Checked by a flora test.
+- [x] Each new species is present after two years, breeds, eats what the spec says it eats, and shows in the census, the inspector and the wildlife panel. Checked by soak and behaviour tests on the fixture and by the island test.
+- [x] Each new species has been looked at in captures of the running game: standing, moving, and doing the thing it is known for.
+- [x] `npm run verify` passes on the final tree.
 
 ## Implementation steps
 
@@ -47,8 +47,8 @@ New species are rows in the species table with a guild mind. Per-species numbers
 - [x] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
 - [x] M3 Hawk and owl.
 - [x] M4 Bear.
-- [ ] M5 (stretch) Geese in winter, seals on the beaches.
-- [ ] Spec section 7, README, defect register and the island-level test; full gates; push.
+- [ ] M5 (stretch) Geese in winter, seals on the beaches. Not taken in this unit: the criteria are met without them, and they were a stretch from the start.
+- [x] Spec section 7, README, defect register and the island-level test; full gates; push.
 
 ## Measured
 
@@ -76,4 +76,17 @@ Limits: one pair on an island this size is denser than bears live, chosen so tha
 
 ## Outcome
 
-Pending. Record the verified revision, checks and limitations at closure.
+Complete at `158d477` (2026-12-17). The island has sixteen wild kinds in every country it has: as before deer, rabbits, boar, foxes, a wolf pack, songbirds, crows, gulls, ducks and fish, and now squirrels and a pair of bears in the woods, ibex on the high ground, herons at the fresh waters, and hawks by day and owls by night over the meadows. Each new kind lives on food that is simulated, and walkers find routes round crags and banks.
+
+Checks on `158d477`: `npm run verify` (typecheck, lint, the unit and soak tests, the docs check, and the 12 browser tests on the GPU), and the island test for two years (`ECO_SOAK_YEARS=2`, 104 s). Over those two years deer went from 25 to 46, rabbits 80 to 72, boar 14 to 12, foxes 6 to 9, wolves 4 to 5, songbirds 48 to 58, crows 16 to 28, gulls 24 to 34, ducks 23 to 37, fish 750 to 735, squirrels 30 to 39, ibex 8 to 16, herons 6 to 12, hawks 4 to 5, owls 4 to 5 and bears 2 to 4. Nothing came in from beyond the map and no wolf starved. By criterion:
+
+1. The island test, `src/life.wild.test.ts`, seen to fail with M1's defect put back ([gate proofs](../../learning/gate-proofs.md), [defect register](../../learning/defect-register.md#the-wild-life-did-not-hold-together-2026-12-16)).
+2. `round a wall it cannot see past, it waits for a route and follows it through the gap` and `a route keeps off the ground wild animals avoid` in `src/sim/eco/travel.test.ts`.
+3. `the meadow flowers again every year, each kind in its own drifts` in `src/sim/eco/flora.test.ts`, which holds the second midsummer to between 0.75 and 1.3 of the first.
+4. The island test, in which each new kind is present after two years and has bred (squirrels 72 born, ibex 10, herons 6, hawks 4, owls 3, bears 2); each kind's own tests (`squirrels.test.ts`, `ibex.test.ts`, `herons.test.ts`, `raptors.test.ts`, `bears.test.ts`), which hold it to what the spec says it eats; and the label, inspector and panel checks in `api.test.ts`.
+5. Captures of the running game: M2's kinds (squirrels on the ground, climbing and on the trunk; ibex alone and in a herd on the high ground; herons on the bank, far off and flying; and each posed in a row beside other beasts), and M3's and M4's as recorded above.
+6. `npm run verify` on `158d477`.
+
+Review coverage: none independent. On 2026-12-17 both lanes of the review runner failed to run on this machine: Codex refused the pinned model for this account, and the Claude CLI's login failed (recorded in [the water search's round 5](../0_genesis/reviews/5_implementation.md)). Nothing in this unit is in a high-risk area. Instead, each repair was held to a test seen to fail without it, and the whole to the island test.
+
+Limits: numbers are set so that a player meets the animals, not as they would be. Two pairs each of hawks and owls and a pair of bears on a map 768 m square, sea included, is far denser than they live, and ibex, herons, hawks, owls and bears sit at or near their caps, so it is the caps and not food or hunters that hold them. Voles are a supply that is not simulated animal by animal. One wolf was born in two years, and the pack holds at five, its cap. A few songbirds starve each winter (6 in two years), and hawks and owls lose the odd bird (2 and 1). The default test run looks at a spring only; the two-year look is run by hand. M5, geese in winter and seals on the beaches, was not taken.

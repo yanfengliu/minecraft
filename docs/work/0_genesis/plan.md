@@ -1,9 +1,9 @@
 # Tidewick: voxel engine, living village, wildlife, weather and physics
 
-Status: active
+Status: complete
 Owner: Claude (genesis-1111 session)
 Created: 2026-11-11
-Updated: 2026-11-11
+Updated: 2026-12-17
 
 ## Problem and outcome
 
@@ -42,8 +42,22 @@ Dependencies and architecture calls the owner delegated are recorded in [the spe
 - [x] Physics: fluid, loose blocks, structure, rigid bodies, headless with tests. Delegated worker, branch from M0; merged before 26bdbe3.
 - [x] M2 — Clouds, weather effects, seasons, mist and light shafts, post-processing. Session.
 - [x] M3 — Village generation, integration of the three simulations, entity and body rendering, interface. Session.
-- [ ] M4 — Inspection through captures, tuning, performance, independent review, fixes.
+- [x] M4 — Inspection through captures, tuning, performance, independent review, fixes. Review rounds 0 to 5 in `reviews/`.
 
 ## Outcome
 
-Pending while work is open.
+Complete at `9f54efb` (2026-12-17). The game runs from `npm run dev` and shows each of the systems the owner asked for on screen. Work since, on the owner's requests, is in [the wildlife unit](../1_wildlife/plan.md) and, for reported defects, in [the defect register](../../learning/defect-register.md).
+
+By criterion:
+
+1. `npm run verify` on `9f54efb`: typecheck, lint, 507 unit and soak tests in 69 files (one skipped by design), the docs check, and 12 browser tests on the GPU.
+2. Looked at in full-resolution captures of the running game: the frames listed in round 0's verification (sunset at four times, a moonlit night, dawn mist, rain, snow, a storm, the sea, the lake and the river), and since then the sea calm, in a breeze and in a storm, shadows in the street, from the air and on the forest floor, and on 2026-12-17 fog, at half and at nearly full thickness, in the street, over the meadow, from the air and over the sea. An earlier frame labelled fog had been taken before the fog came in and showed clear air, so it is not counted. In the browser gate: `boots on the GPU and draws a lit world under a blue sky`, `night is dark and the day comes back`, `ambient occlusion leaves a flat, high-contrast wall alone`, `the picture does not twitch each time the clock moves the sun` and `the open sea is a patchwork, not one even surface`.
+3. The village's soak in `src/sim/village/soak.test.ts` (residents asleep in their own beds, each trade at its workplace on every working day, lanterns lit in the evening, bread baked and eaten, coin conserved to the coin), `posts prices that rise as stock falls and fall as it piles up` in `robust.test.ts`, and `runs two days of village and wildlife together` in `src/life.test.ts`; in the browser gate `the player trades with a villager through the real controls` and `a panel opens on its key and its buttons answer the keyboard`; and, looked at in round 0, sleepers on their beds, the hunter aiming and fetching a kill, and the trade window.
+4. The wildlife unit, whose island test runs the real island with its village for two years.
+5. The physics tests, among them `brings a felled tree down as one body, sheds its leaves, and loses no logs` and `drops an undermined slab as chunks that break on landing, losing no blocks` in `physics.test.ts`, and the displaced-water search held to an oracle on random worlds; in the browser gate `things fall: a block, a pile of sand, and a dropped loaf the player picks up` and `creatures and loose bodies reach the screen`; and, looked at in round 0, a river step dug out and dammed in the running game.
+6. `a frame fits the 60 Hz budget at 1280 x 720`: 1.20 ms a frame on `9f54efb`, against 16.7; and `the full island holds a village and still fits the frame budget`.
+7. `npm run docs:check` passes. `AGENTS.md` carries the fleet block, the spec is [docs/design/spec.md](../../design/spec.md), the lessons queue [docs/learning/lessons.md](../../learning/lessons.md), and this unit has its review rounds.
+
+Review coverage: [round 0](reviews/0_implementation.md) read the whole tree with three lanes, two of Codex and one of Claude, and returned 77 findings, all accepted. Rounds [1](reviews/1_implementation.md) to [4](reviews/4_implementation.md) each checked the previous round's repairs with one lane and found 6, 4, 4 and 4 more, all accepted and repaired, most with a test seen to fail first. [Round 5](reviews/5_implementation.md) checked the last of those repairs, the search for a place for displaced water. Both lanes of the review runner failed to start on this machine that day, Codex refused for the pinned model and the Claude CLI unable to log in, so a fresh-context subagent of this session stood in, read-only; it found the repair sound, and its one finding, a claim in the random test's header that went further than the test, is corrected (F95).
+
+Limits: there are no save files (a non-goal). A detached piece of more than 4096 cells is still assumed to hold (F41), and a lost graphics context is reported to the player but not recovered from (F76). The fleet block in `AGENTS.md` dates from 2026-11-11 and is not refreshed, because this repository is in neither of the fleet's sync lists; a paragraph above it says that `FLEET.md` wins where they differ. No continuous integration is configured, so nothing checks a push but the gates run before it.
