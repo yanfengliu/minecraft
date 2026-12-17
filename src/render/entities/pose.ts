@@ -56,7 +56,8 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
   r.fill(0);
   out.lift = out.shift = out.pitch = out.roll = out.turn = 0;
   const s = Math.sin;
-  const phase = seed * 0.37;
+  // The golden angle: creatures with neighbouring ids, such as a pair that took wing together, come out of step.
+  const phase = seed * 2.39996;
 
   if (kind === 'villager' || kind === 'child') {
     switch (anim) {
