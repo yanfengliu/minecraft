@@ -29,7 +29,8 @@ declare global {
         env: { keyDir: { x: number; y: number; z: number } };
         showLineUp(anim?: string): void;
         lineUp: unknown[];
-        world: { get(x: number, y: number, z: number): number; set(x: number, y: number, z: number, state: number): boolean };
+        world: { sx: number; sz: number; seaLevel: number; get(x: number, y: number, z: number): number; set(x: number, y: number, z: number, state: number): boolean };
+        weather: { windSpeed: number };
         renderer: { gl: WebGL2RenderingContext; settings: { ssao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean }; entities: { count: number } };
         focusPrompt(): string;
         life: {

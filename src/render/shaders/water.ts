@@ -9,6 +9,8 @@ import { ATMOSPHERE_GLSL } from '../atmosphere';
 import { CLOUD_DENSITY } from './clouds';
 import { CAUSTICS, COMMON, FRAME_BLOCK, TILE_SAMPLE } from './common';
 import { FOG, SHADOWS } from './lighting';
+import { SHELF_DEPTH } from './shore';
+import { WAVES } from './waves';
 
 export const WATER_VS = /* glsl */ `
 ${FRAME_BLOCK}
@@ -63,10 +65,12 @@ ${FOG}
 ${CLOUD_DENSITY}
 ${TILE_SAMPLE}
 ${CAUSTICS}
+${WAVES}
 uniform sampler2D uScene;
 uniform sampler2D uDepth;
 uniform sampler2DArray uTiles;
 uniform sampler2D uHeightTex;   // per column, the height below which rain cannot fall
+uniform sampler2D uShelfTex;    // the sea bed smoothed: 0 at the shore, 1 where the sea is SHELF_DEPTH deep or deeper
 uniform float uGlassPass;   // 0 while water is being drawn, 1 while glass is
 
 in vec3 vWorld;
@@ -77,41 +81,6 @@ flat in uint vBits;
 out vec4 oColor;
 
 const vec3 NORMALS[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
-
-// Slope of the water surface at p: a few long swells, and fine chop on top. The swells keep to fixed
-// headings (the wind sets how high they are, through 'chop', not which way they run): headed by the
-// wind of the moment, the whole pattern swung about the world's origin whenever the wind veered.
-vec2 waveSlope(vec2 p, float t, float chop, float distFade, float swellFade) {
-  const vec2 wind = vec2(0.8, 0.6);
-  vec2 g = vec2(0.0);
-  float len = 13.0;
-  float ang = 0.0;
-  // How much water one pixel covers here. A wave shorter than about two pixels cannot be drawn, only
-  // aliased, so each wave fades out as it shrinks toward that size and the far sea goes glassy.
-  float footprint = max(length(dFdx(p)), length(dFdy(p)));
-  for (int i = 0; i < 5; i++) {
-    float c = cos(ang);
-    float s = sin(ang);
-    vec2 dir = vec2(wind.x * c - wind.y * s, wind.x * s + wind.y * c);
-    float k = TAU / len;
-    // Deep-water waves: longer ones travel faster.
-    float speed = sqrt(9.81 / k) * 0.55;
-    float keep = 1.0 - smoothstep(0.18 * len, 0.45 * len, footprint);
-    g += dir * (0.034 * chop * keep) * cos(dot(dir, p) * k - t * speed * k + float(i) * 1.7);
-    len *= 0.54;
-    ang += 1.1 + float(i) * 0.7;
-  }
-  g *= mix(0.3, 1.0, swellFade);
-  // Fine ripples from moving noise, faded with distance so the far sea does not shimmer. They ride
-  // where the wind so far has carried them (uDrift), never the wind of the moment times the time elapsed.
-  vec2 q = p * 1.7 + uDrift.xy * 0.07 + vec2(0.31, 0.17) * t;
-  float e = 0.12;
-  float n0 = valueNoise(q) + 0.5 * valueNoise(q * 2.3 - t * 0.7);
-  float nx = valueNoise(q + vec2(e, 0.0)) + 0.5 * valueNoise((q + vec2(e, 0.0)) * 2.3 - t * 0.7);
-  float nz = valueNoise(q + vec2(0.0, e)) + 0.5 * valueNoise((q + vec2(0.0, e)) * 2.3 - t * 0.7);
-  g += vec2(nx - n0, nz - n0) / e * 0.05 * (0.4 + chop) * distFade;
-  return g;
-}
 
 // March the reflected ray through the depth buffer; 'hit' is how much to trust the result.
 vec3 traceReflection(vec3 origin, vec3 dir, float jitter, out float hit) {
@@ -179,15 +148,26 @@ void main() {
   float chop = 0.35 + uWind.z * 1.5 + storm * 0.5;
   vec2 p = vWorld.xz;
   bool flowing = (vBits & 64u) != 0u;
+  // Fresh water: a running river, or still water that stands above the sea.
+  bool fresh = flowing || vWorld.y > uClip.z + 0.5;
+  // What of the open sea reaches this water: its swell, its whitecaps and its surf belong to the sea alone.
+  float open = fresh ? 0.0 : 1.0;
+  float gust = gustAt(p);
   if (flowing) {
     // The pattern rides the current, so a river visibly runs.
     float a = float((vBits >> 3) & 7u) * (PI / 4.0);
     p -= vec2(cos(a), -sin(a)) * t * 1.5;
     chop = 0.8;
+    // A river is broken water in one reach and smooth in the next, and the difference goes down with the stream.
+    gust = 0.2 + 0.75 * valueNoise(p * 0.31 + 17.0);
+  } else if (fresh) {
+    // A lake has not the fetch for the wind to raise much of a sea on it.
+    chop *= 0.5;
   }
   float distFade = 1.0 - smoothstep(60.0, 260.0, dist);
+  float footprint = max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)));
   if (top) {
-    vec2 g = waveSlope(p, t, chop, distFade, 1.0 - smoothstep(250.0, 1100.0, dist));
+    vec2 g = waveSlope(p, t, chop, distFade, 1.0 - smoothstep(250.0, 1100.0, dist), gust, open, footprint);
     // Rain: each drop throws out a ring that widens and dies.
     float rain = uWeather.z * distFade * (1.0 - step(0.5, uMisc.x));
     if (rain > 0.02) {
@@ -243,9 +223,12 @@ void main() {
   }
 
   // What is under the surface: the scene dimmed and tinted by the water it is seen through.
-  bool fresh = flowing || vWorld.y > uClip.z + 0.5;
   vec3 absorb = fresh ? vec3(0.34, 0.12, 0.1) : vec3(0.4, 0.09, 0.055);
   vec3 body = fresh ? vec3(0.04, 0.16, 0.13) : vec3(0.015, 0.11, 0.16);
+  // The water is not one colour from shore to horizon: what is in it varies from place to place, a
+  // little greener and paler here, darker and bluer there.
+  float bloom = valueNoise(vWorld.xz / 83.0 + 5.3) * 0.6 + valueNoise(vWorld.xz / 31.0 + 41.0) * 0.4;
+  body *= vec3(mix(0.75, 1.35, bloom), mix(0.82, 1.24, bloom), mix(0.94, 1.06, bloom));
   vec3 bodyLit = body * (uAmbientSky.rgb * 1.4 * sky + uLightColor.rgb * ndlUp * 0.55 * shadow);
   if (top) {
     // Sunlight gathered by the waves into moving lines on the bed: strongest a little way down, lost in the deep.
@@ -259,8 +242,14 @@ void main() {
   // Reflection.
   float ndv = saturate(dot(N, V));
   float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+  // Far off the waves are too small to draw, but a ruffled patch still looks unlike a calm lane: its many
+  // small faces tip the reflection up toward the darker sky overhead and let more of the water's own
+  // colour through. Without this the far sea is one even mirror of the horizon.
+  float matte = gust * saturate(chop * 0.7) * mix(0.4, 1.0, 1.0 - distFade);
+  fres *= 1.0 - 0.34 * matte;
   vec3 R = reflect(-V, N);
   R.y = abs(R.y);
+  R = normalize(R + vec3(0.0, 0.42 * matte, 0.0));
   vec3 refl = skyColor(R) * mix(0.35, 1.0, sky);
   float hit = 0.0;
   if (top && distFade > 0.0) {
@@ -273,7 +262,7 @@ void main() {
   // The sun's glitter path.
   vec3 H = normalize(L + V);
   float ndh = saturate(dot(N, H));
-  float gloss = mix(900.0, 160.0, saturate(chop * 0.5));
+  float gloss = mix(1000.0, 130.0, saturate(chop * 0.5 * (0.35 + 1.1 * gust)));
   color += uLightColor.rgb * pow(ndh, gloss) * (gloss * 0.045) * shadow * uLightDir.w * (1.0 - uWeather.w * 0.9);
 
   // Foam where the water runs out against a shore or over a drop.
@@ -287,6 +276,27 @@ void main() {
     float lace = valueNoise(p * 2.6 + vec2(t * 0.3, 0.0)) * 0.6 + valueNoise(p * 7.0 - vec2(0.0, t * 0.5)) * 0.4;
     // A river over its shallows breaks into streaks and patches, not the solid band of a beach.
     float foam = smoothstep(0.42, 0.75, flowing ? edge * (0.22 + 0.62 * lace) + 0.12 * lace : edge * 0.75 + lace * edge);
+    // Surf: over the shelving bed of a beach the swell breaks. A line of foam forms where the water
+    // shoals, runs in to the shore and leaves its wash fading behind it, and then the next comes. The
+    // lines follow the lie of the bed, read from the smoothed depth so that they do not step with the blocks.
+    float shelf = texture(uShelfTex, vWorld.xz / uWorld.xy).r * ${SHELF_DEPTH.toFixed(1)};
+    // A sea that is running breaks farther out, and harder.
+    float running = saturate(uWind.z * 1.1 + storm * 0.4);
+    float shoal = (1.0 - smoothstep(1.5, 3.6 + 1.4 * running, shelf)) * surf * open;
+    if (shoal > 0.0) {
+      float run = (shelf * 4.2 + t * 1.05 + (valueNoise(p * 0.12 + 7.0) - 0.5) * 3.2) / TAU;
+      float nth = floor(run);
+      // 0 where a line has this moment passed, rising to 1 as the next comes up.
+      float since = run - nth;
+      // No two lines alike: one stands high and breaks all along the beach, the next is lower and has gaps in it.
+      float high = 0.55 + 0.45 * hash12(vec2(nth, 3.0));
+      float broken = smoothstep(0.16, 0.42, valueNoise(p * 0.21 + nth * 5.3));
+      float wash = exp(-since * 3.2) * smoothstep(0.0, 0.03, since) * high * broken;
+      foam = max(foam, saturate(shoal * wash * (0.3 + 0.7 * lace) * (1.9 + 0.9 * running)));
+    }
+    // Whitecaps: in a fresh wind the highest of the wind's waves break, in the gusts first.
+    float blow = saturate((uWind.z - 0.3) * 2.0 + storm * 0.3) * gust * open;
+    if (blow > 0.0) foam = max(foam, whitecaps(p, t, blow, footprint, lace));
     color = mix(color, (uAmbientSky.rgb * 1.6 + uLightColor.rgb * ndlUp * shadow) * 0.82, foam * 0.85);
   } else {
     float streak = valueNoise(vec2(dot(vWorld.xz, vec2(3.1, 2.3)), vWorld.y * 1.6 + t * 5.0));

@@ -15,6 +15,7 @@ import { type Mat4, frustumPlanes, invert, lookDir, mat4, multiply, perspective 
 import { PostChain } from './postChain';
 import { type SectionMesh, SectionStore } from './sectionStore';
 import { CASCADES, type CameraFrame, ShadowCascades } from './shadows';
+import { ShelfField } from './shore';
 import { CHUNK_GBUFFER_FS, CHUNK_SHADOW_FS, CHUNK_VS } from './shaders/chunk';
 import { CLOUDS_FS } from './shaders/clouds';
 import { ENTITY_FS, ENTITY_SHADOW_FS, ENTITY_VS } from './shaders/entity';
@@ -90,6 +91,7 @@ export class Renderer {
   private readonly quadVao: WebGLVertexArrayObject;
   /** Per column, the height below which rain cannot fall: the world's rain heightmap as a texture. */
   private readonly heightTex: WebGLTexture;
+  private readonly shelf: ShelfField;
   /** Set when blocks changed; the height texture is refreshed a few times a second at most. */
   heightsDirty = false;
   private heightsAge = 0;
@@ -179,6 +181,8 @@ export class Renderer {
       width: world.sx, height: world.sz, internalFormat: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE, data: world.heightmap,
       min: gl.NEAREST, mag: gl.NEAREST,
     });
+    this.shelf = new ShelfField(gl, world.sx, world.sz, world.seaLevel - 1 + 15 / 16);
+    this.shelf.bake(this.heightTex);
 
     this.pVolume = new Program(gl, 'volume', FULLSCREEN_VS, VOLUME_FS);
     this.pVolumeAdd = new Program(gl, 'volume-add', FULLSCREEN_VS, VOLUME_ADD_FS);
@@ -305,6 +309,7 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.world.sx, this.world.sz, gl.RED, gl.UNSIGNED_BYTE, this.world.heightmap);
+      this.shelf.bake(this.heightTex);
       this.heightsDirty = false;
       this.heightsAge = this.frameIndex;
     }
@@ -449,6 +454,7 @@ export class Renderer {
       prog.tex('uShadowMap', 7, gl.TEXTURE_2D_ARRAY, this.shadows.texture);
       prog.tex('uCloudNoise', 8, gl.TEXTURE_3D, this.cloudNoise);
       prog.tex('uHeightTex', 9, gl.TEXTURE_2D, this.heightTex);
+      prog.tex('uShelfTex', 10, gl.TEXTURE_2D, this.shelf.texture);
       gl.uniformMatrix4fv(prog.loc('uShadowMat'), false, this.shadows.matrices);
       prog.f4v('uShadowSplit', this.shadows.splits).f4v('uShadowTexel', this.shadows.texel).f('uShadowRes', this.shadows.res);
       if (prog === this.pOcean) {

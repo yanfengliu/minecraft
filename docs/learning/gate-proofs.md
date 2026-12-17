@@ -42,3 +42,11 @@ A gate counts only once it has been made to fail by reintroducing the defect it 
 - Seen red: 2026-12-16, one mutation at a time. The grid measured from the world's origin again: a point slipped 0.47 of a texel for a turn of 0.025 degrees, against a limit of 0.1. The key light taken from the stepped clock again: no turn between steps. The shadow filter and the light shafts given the frame counter again: named by the dither test. In the browser, with the whole defect back (stepped sun, grid from the origin, narrow far filter, moving dither): the worst frame changed by 0.586 against a median of 0.454, 1.29 times; with the fix, 0.505 against 0.460.
 - What the browser test does not see: with the sun turning smoothly, a grid measured from the origin makes every frame change alike (a median of 0.490 against 0.460) and passes it. The unit test on the grid is the gate for that half.
 - Commit before the gates: 875285e.
+
+## Open water is a patchwork, measured square against square
+
+- Gate: `the open sea is a patchwork, not one even surface` in `tests/browser/water.spec.ts`. From forty metres above the island's edge, looking out to sea under a full overcast, it averages the brightness of 32-pixel squares in the band between the middle of the frame and the horizon and measures how far each stands from the mean of the two beside it. Comparing neighbours takes out what changes evenly across the frame (the darkened corners, the paling toward the horizon).
+- Defect: [the water surface looked uniform](defect-register.md#the-water-surface-looked-uniform-2026-12-16).
+- Seen red: 2026-12-16, with `src/render/shaders/water.ts` and `src/render/renderer.ts` put back as they were before the change: a square stood 0.51% apart from its neighbours, against a limit of 1.2%; with the change, 2.11%.
+- A first version of the measure was wrong twice over and is worth remembering: it took the spread of squares along a row, which the lens's darkened corners alone bring to several per cent, and it measured the lower half of the frame, where the camera looks down into deep water and sees its colour and not its surface.
+- Commit before the gate: c1c9ed3.
