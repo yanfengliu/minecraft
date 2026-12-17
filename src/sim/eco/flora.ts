@@ -1,12 +1,22 @@
 // Plant life. Each tick a handful of random columns are visited and whatever
-// grows there is given its chance: bare grass may sprout, a bush may ripen, a
-// crown may drop a seed, a mushroom may come up or fade. Nothing is ever
-// scanned, so the cost is fixed, and because the visits are uniform the same
-// counts double as an estimate of plant cover for the census.
+// grows there is given its chance: bare grass may sprout, grass may come into
+// flower, a bush may ripen, a crown may drop a seed, a mushroom may come up or
+// fade. Nothing is ever scanned, so the cost is fixed, and because the visits
+// are uniform the same counts double as an estimate of plant cover for the
+// census.
+//
+// Flowers are a season of the meadow and not a stock that can run out. They
+// die back in winter, and in spring tall grass comes into flower until the
+// meadow carries its share again, so it blooms every year whatever was eaten.
+// (Before this, flowers came only from new sprouts, and with the grass that
+// stood through the winter holding their places they fell from 9,400 to 450
+// on the island in two years.)
 //
 // The rules only ever write to air above grass or forest floor, to plants, and
 // to berry bushes: farmland, crops, paths and anything built are never touched.
 
+import { clamp } from '../../core/math';
+import { type Noise, createNoise, fbm2 } from '../../core/noise';
 import type { Rng } from '../../core/rng';
 import { B, IS_LEAVES } from '../../world/blocks';
 import { speciesOfSapling } from '../../world/gen/trees';
@@ -25,6 +35,16 @@ const DRY = 0.35;
 const MAX_NEIGHBOURS = 1;
 /** A cell with no plant beside it sprouts at this share of the rate: plants spread from plants. */
 const ISOLATED = 0.5;
+/** Flowers a meadow in bloom carries, as a share of the plants on its open grass. */
+const FLOWER_SHARE = 0.22;
+/** Chance that a visited blade of tall grass comes into flower, by season, where flowers grow thickest and the meadow has none. */
+const BLOOM = [0.3, 0.12, 0, 0];
+/** Chance that a visited flower dies back in winter. */
+const DIE_BACK = 0.3;
+/** Chance that a visited bare cell of woodland floor sends up a fern, by season, on soaked ground. Autumn is the mushrooms'. */
+const UNDERSTOREY = [0.05, 0.03, 0, 0];
+/** Share of the spring's new growth under the trees that is bluebells. */
+const BLUEBELLS = 0.15;
 /** Chance that a visited bush ripens, by season. */
 const RIPEN = [0, 0.35, 0.5, 0];
 const MUSHROOM = 0.02;
@@ -55,18 +75,22 @@ interface Tally {
   plants: number;
   tall: number;
   flowers: number;
+  /** Flowers among `plants`: those on open grass. */
+  blooms: number;
   mushrooms: number;
   bushes: number;
   canopy: number;
 }
 
-const emptyTally = (): Tally => ({ visits: 0, open: 0, plants: 0, tall: 0, flowers: 0, mushrooms: 0, bushes: 0, canopy: 0 });
+const emptyTally = (): Tally => ({ visits: 0, open: 0, plants: 0, tall: 0, flowers: 0, blooms: 0, mushrooms: 0, bushes: 0, canopy: 0 });
 
 export class Flora {
   /** Columns visited each tick. */
   readonly perTick: number;
   /** Plants sprouted over the simulation's life, for tests and the census. */
   sprouted = 0;
+  /** Blades of grass that came into flower. */
+  bloomed = 0;
   /** Seeds, saplings and the trees they become. */
   readonly trees: Saplings;
 
@@ -77,6 +101,12 @@ export class Flora {
   private readonly window: number;
   private now: Tally = emptyTally();
   private last: Tally = emptyTally();
+  /** Where each kind of flower grows, and how thickly. */
+  private readonly patch: Noise;
+  /** Share of the plants on open grass that are in flower, as the last few hours of visits found it. */
+  private inFlower = 0;
+  /** Weight of one visit in that share. */
+  private readonly recent: number;
 
   constructor(e: Eco, rng: Rng) {
     this.e = e;
@@ -86,8 +116,12 @@ export class Flora {
     this.perTick = Math.max(1, Math.min(48, Math.round(columns / COLUMNS_PER_VISIT)));
     this.window = this.perTick * 14400;
     this.trees = new Saplings(e, rng);
+    this.patch = createNoise(rng.fork('patches').u32());
+    // About three hours of visits to plants: long enough to be steady, short enough that blooming stops when it should.
+    this.recent = 1 / (this.perTick * 125);
     // A first look round without changing anything, so the cover figures mean something from the start.
     for (let i = 0; i < 6000; i++) this.visit(rng.int(e.world.sx), rng.int(e.world.sz), false);
+    this.inFlower = this.now.blooms / Math.max(1, this.now.plants);
     this.now.visits = 6000;
     this.last = this.now;
     this.now = emptyTally();
@@ -150,25 +184,32 @@ export class Flora {
     const ground = w.get(x, y - 1, z);
     const c = w.get(x, y, z);
     if (c === B.air) {
-      if (ground === B.grass) {
-        if (!shaded) {
-          t.open++;
-          if (act) this.sprout(x, y, z);
-        } else if (act) this.mushroom(x, y, z, 0.5);
-      } else if (ground === B.forest_floor && act) this.mushroom(x, y, z, 1);
+      if (ground === B.grass && !shaded) {
+        t.open++;
+        if (act) this.sprout(x, y, z);
+      } else if (act && (ground === B.forest_floor || ground === B.grass)) {
+        if (this.e.season === AUTUMN) this.mushroom(x, y, z, ground === B.grass ? 0.5 : 1);
+        else this.understorey(x, y, z);
+      }
       return;
     }
     const food = FOOD[c] as number;
     if (food & (FOOD_GRASS | FOOD_FLOWER)) {
-      if (ground === B.grass && !shaded) {
+      const flower = (food & FOOD_FLOWER) !== 0;
+      const open = ground === B.grass && !shaded;
+      if (open) {
         t.open++;
         t.plants++;
+        if (flower) t.blooms++;
+        this.inFlower += ((flower ? 1 : 0) - this.inFlower) * this.recent;
       }
-      if (c === B.tall_grass) t.tall++;
-      else if (food & FOOD_FLOWER) {
+      if (flower) {
         t.flowers++;
-        // Flowers die back in winter and return with the spring growth.
-        if (act && this.e.season === WINTER && this.rng.chance(0.3)) w.set(x, y, z, B.air);
+        // Flowers die back in winter. The grass that stands through it flowers again in spring.
+        if (act && this.e.season === WINTER && this.rng.chance(DIE_BACK)) w.set(x, y, z, B.air);
+      } else if (c === B.tall_grass) {
+        t.tall++;
+        if (act && open) this.bloom(x, y, z);
       }
       return;
     }
@@ -210,11 +251,56 @@ export class Flora {
     this.sprouted++;
   }
 
+  /**
+   * Grass comes into flower through spring and, more slowly, summer: thickest
+   * where the ground suits flowers, and only while the meadow carries fewer
+   * than its share, so the bloom tails off as it fills.
+   */
+  private bloom(x: number, y: number, z: number): void {
+    const p = BLOOM[this.e.season] as number;
+    const short = 1 - this.inFlower / FLOWER_SHARE;
+    if (p <= 0 || short <= 0 || this.rng.float() >= p * short) return;
+    if (this.rng.float() >= this.richness(x, z)) return;
+    this.world.set(x, y, z, this.flowerFor(x, z));
+    this.bloomed++;
+  }
+
+  /** How well the ground at a column suits flowers, 0..1: drifts of them in one place and hardly one in another. */
+  private richness(x: number, z: number): number {
+    return clamp(0.42 + 1.9 * fbm2(this.patch, x / 26, z / 26, 2), 0.04, 1);
+  }
+
+  /** The flower that grows at a column. Each kind keeps to its own patches, as it does in the world as generated. */
+  private flowerFor(x: number, z: number): number {
+    const q = fbm2(this.patch, x / 21 + 50, z / 21 - 50, 2);
+    return q > 0.3 ? B.poppy : q > 0.08 ? B.buttercup : q > -0.12 ? B.daisy : B.bluebell;
+  }
+
+  /**
+   * Under the trees nothing sprouted once it was eaten, and the woodland
+   * floor only ever grew barer. A fern comes up in bare shade with no plant
+   * beside it, and in spring some of that growth is bluebells.
+   */
+  private understorey(x: number, y: number, z: number): void {
+    const e = this.e;
+    const rate = (UNDERSTOREY[e.season] as number) * (DRY + (1 - DRY) * e.wetness);
+    if (rate <= 0 || this.rng.float() >= rate) return;
+    const w = this.world;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx !== 0 || dz !== 0) && (FOOD[w.get(x + dx, y, z + dz)] as number) & (FOOD_GRASS | FOOD_FLOWER)) return;
+      }
+    }
+    w.set(x, y, z, e.season === 0 && this.rng.chance(BLUEBELLS) ? B.bluebell : B.fern);
+    this.sprouted++;
+  }
+
   private seedling(x: number, z: number): number {
     const e = this.e;
     const r = this.rng.float();
-    const flowers = e.season === 0 ? 0.24 : e.season === 1 ? 0.18 : 0.05;
-    if (r < flowers) return r < flowers * 0.25 ? B.poppy : r < flowers * 0.55 ? B.daisy : r < flowers * 0.8 ? B.bluebell : B.buttercup;
+    // New growth is in flower where the ground suits flowers, about as often over the whole meadow as it was everywhere.
+    const flowers = (e.season === 0 ? 0.24 : e.season === 1 ? 0.18 : 0.05) * 2.4 * this.richness(x, z);
+    if (r < flowers) return this.flowerFor(x, z);
     // Ferns keep to the edge of the woods.
     const ferns = e.habitat.share(H_WOOD, x, z) > 0.1 ? 0.3 : 0.04;
     return r < flowers + ferns ? B.fern : B.tall_grass;
@@ -268,9 +354,10 @@ export class Flora {
     return found;
   }
 
+  /** Mushrooms come up in autumn; the caller has looked at the season. */
   private mushroom(x: number, y: number, z: number, share: number): void {
     const e = this.e;
-    if (e.season !== AUTUMN || this.rng.float() >= MUSHROOM * share * (0.4 + 0.6 * e.wetness)) return;
+    if (this.rng.float() >= MUSHROOM * share * (0.4 + 0.6 * e.wetness)) return;
     const w = this.world;
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
