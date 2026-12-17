@@ -8,8 +8,10 @@
 // (nav/regions.ts) gives the way as a string of waypoints a few blocks apart,
 // and the village's cell search joins each to the next: a few hundred
 // expansions for a route across the island, where the cell search alone took
-// tens of thousands. The ground wild animals keep off is no part of the map.
-// Requests are worked off in the order they were made within a budget per
+// tens of thousands. The ground wild animals keep off is no part of the map:
+// an animal that finds itself on it (a fox that came after the hens) is first
+// led off it, by a search that takes the ground as it is, and its route goes
+// on from where it comes out. Requests are worked off in the order they were made within a budget per
 // tick, so the cost is bounded and the answers do not depend on how fast the
 // machine is.
 
@@ -33,11 +35,14 @@ const REGIONS_MOST = 6000;
 const LEG_MOST = 1500;
 /** Cell expansions for a walker that is off the map of the surface (under an overhang, in a hollow), searched for cell by cell. */
 const DIRECT_MOST = 3000;
+/** Cell expansions for the way off ground the animal should not be on: across a village and round its fences. */
+const OUT_MOST = 6000;
 
 const IDLE = 0;
 const DIRECT = 1;
 const COARSE = 2;
 const LEGS = 3;
+const OUT = 4;
 
 export interface TrailStats {
   asked: number;
@@ -58,6 +63,9 @@ export class Trails {
 
   private readonly grid: WalkGrid;
   private readonly search: AStar;
+  /** The ground as it is, avoided or not, and the search that leads an animal off what it should not be on. */
+  private readonly open: WalkGrid;
+  private readonly leave: AStar;
   private readonly queue: Ask[] = [];
   private head = 0;
   private active: Ask | null = null;
@@ -76,17 +84,27 @@ export class Trails {
     this.search.greed = GREED;
     // An animal is under a block tall: it ducks under the low boughs a villager has to walk round.
     this.search.headroom = false;
+    this.open = new WalkGrid(world, WALK, 13);
+    this.leave = new AStar(world, WALK, this.open);
+    this.leave.greed = GREED;
+    this.leave.headroom = false;
     // Grass eaten and flowers grown change nothing a walker cares about; only a change of footing is forgotten.
     world.changed.on((c) => {
       if (WALK_SIGNATURE[c.old] === WALK_SIGNATURE[c.state]) return;
       this.grid.invalidate(c.x, c.y, c.z);
+      this.open.invalidate(c.x, c.y, c.z);
       this.map.invalidate(c.x, c.z);
     });
   }
 
-  /** Queue a request for a route from where the animal stands when its turn comes to a feet cell. */
-  ask(a: Animal, gx: number, gy: number, gz: number): Ask {
-    const ask: Ask = { a, gx, gy, gz, dropped: false };
+  /**
+   * Queue a request for a route from where the animal stands when its turn
+   * comes to a feet cell. `out` is given for an animal on ground it should
+   * keep off: the cell (packed) where it is to come out, by whatever way
+   * there is, before the route proper begins.
+   */
+  ask(a: Animal, gx: number, gy: number, gz: number, out = -1): Ask {
+    const ask: Ask = { a, gx, gy, gz, out, dropped: false };
     this.queue.push(ask);
     this.stats.asked++;
     return ask;
@@ -126,7 +144,13 @@ export class Trails {
   private start(ask: Ask): void {
     const a = ask.a;
     const map = this.map;
-    if (map.levelAt(a.cx, a.cz) === a.cy && map.levelAt(ask.gx, ask.gz) === ask.gy) {
+    this.xs.length = 0;
+    this.ys.length = 0;
+    this.zs.length = 0;
+    if (ask.out >= 0) {
+      this.leave.begin(a.cx, a.cy, a.cz, ask.out & 1023, ask.out >> 20, (ask.out >> 10) & 1023, OUT_MOST);
+      this.phase = OUT;
+    } else if (map.levelAt(a.cx, a.cz) === a.cy && map.levelAt(ask.gx, ask.gz) === ask.gy) {
       map.begin(a.cx, a.cz, ask.gx, ask.gz, REGIONS_MOST);
       this.phase = COARSE;
     } else {
@@ -138,6 +162,7 @@ export class Trails {
   /** Spend up to `budget` on the request in hand. Returns what was spent. */
   private work(ask: Ask, budget: number, done: Answer): number {
     const search = this.search;
+    if (this.phase === OUT) return this.wayOut(ask, budget, done);
     if (this.phase === COARSE) {
       const map = this.map;
       const surveyed = map.surveys;
@@ -147,17 +172,18 @@ export class Trails {
       this.stats.surveys += surveys;
       const cost = used * REGION_COST + surveys * SURVEY_COST;
       if (map.state === COARSE_RUNNING) return cost;
+      // Led off ground it should not be on, with no way on from there: off it at least, and it looks again from outside.
+      const led = this.xs.length > 0;
       if (map.state !== COARSE_FOUND) {
-        this.finish(ask, null, map.dry, done);
+        this.finish(ask, led ? makePath(this.xs, this.ys, this.zs, 0) : null, map.dry, done);
         return cost;
       }
       const way = map.waypoints();
-      this.xs.length = 0;
-      this.ys.length = 0;
-      this.zs.length = 0;
-      this.xs.push(way.xs[0] as number);
-      this.ys.push(way.ys[0] as number);
-      this.zs.push(way.zs[0] as number);
+      if (!led) {
+        this.xs.push(way.xs[0] as number);
+        this.ys.push(way.ys[0] as number);
+        this.zs.push(way.zs[0] as number);
+      }
       if (way.length < 2) {
         this.finish(ask, makePath(this.xs, this.ys, this.zs, 0), false, done);
         return cost;
@@ -188,6 +214,34 @@ export class Trails {
     const way = this.way as Waypoints;
     if (++this.leg >= way.length - 1) this.finish(ask, makePath(this.xs, this.ys, this.zs, 0), false, done);
     else this.beginLeg();
+    return used;
+  }
+
+  /** The first part of a route for an animal on ground it should keep off: the way off it. Returns what was spent. */
+  private wayOut(ask: Ask, budget: number, done: Answer): number {
+    const leave = this.leave;
+    const used = leave.run(budget);
+    this.stats.cells += used;
+    if (leave.state === SEARCH_RUNNING) return used;
+    if (leave.state !== SEARCH_FOUND) {
+      this.finish(ask, null, false, done);
+      return used;
+    }
+    const part = leave.path();
+    for (let i = 0; i < part.length; i++) {
+      this.xs.push(part.xs[i] as number);
+      this.ys.push(part.ys[i] as number);
+      this.zs.push(part.zs[i] as number);
+    }
+    const map = this.map;
+    const ox = ask.out & 1023;
+    const oz = (ask.out >> 10) & 1023;
+    if (map.levelAt(ox, oz) === ask.out >> 20 && map.levelAt(ask.gx, ask.gz) === ask.gy) {
+      map.begin(ox, oz, ask.gx, ask.gz, REGIONS_MOST);
+      this.phase = COARSE;
+    } else {
+      this.finish(ask, makePath(this.xs, this.ys, this.zs, 0), false, done);
+    }
     return used;
   }
 

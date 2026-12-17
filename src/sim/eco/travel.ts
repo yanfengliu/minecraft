@@ -27,6 +27,10 @@ const QUARRY_DRIFT = 8;
 const GOAL_REACH = 4;
 /** How far an animal shut in where it stands will push through to open ground. */
 const BREAK_OUT = 6;
+/** How far beyond the edge of ground it should keep off an animal comes out of it. */
+const OUT_CLEAR = 3;
+/** Which way round, in sixths of a circle from straight outward, the next way out is tried after one turned out shut. */
+const OUT_TURNS = [0, 1, -1, 2, -2, 3];
 
 /** True while a walker is on its way somewhere: walking, or standing waiting for the route it asked for. */
 export function underWay(a: Animal): boolean {
@@ -77,15 +81,55 @@ export function travelTo(e: Eco, a: Animal, gx: number, gz: number, speed: numbe
   const dx = gx - a.x;
   const dz = gz - a.z;
   const d = Math.sqrt(dx * dx + dz * dz);
-  // Routes keep off the ground wild animals avoid, so an animal on such ground (the way out is any way outward),
-  // or one bold enough to cross it, goes by sight alone.
-  const lawless = a.bold || e.habitat.inAvoid(a.x, a.z);
+  // Routes keep off the ground wild animals avoid, so one bold enough to cross it goes by sight alone. So does an
+  // animal that is on such ground and not bold, as long as that takes it outward; when it does not (a fence in the
+  // way, or the edge of one area lying inside the next), it asks for the way off it.
+  const within = e.avoid.length > 0 && e.habitat.inAvoid(a.x, a.z);
   const shut = e.now < a.shutUntil && Math.abs(gx - a.shutX) < SAME_GOAL && Math.abs(gz - a.shutZ) < SAME_GOAL;
-  if (lawless || (!shut && (d < BY_SIGHT || lineOpen(e, a, dx, dz, d, reach)))) {
+  if (a.bold || (!shut && (within || d < BY_SIGHT || lineOpen(e, a, dx, dz, d, reach)))) {
     if (walkTo(e, a, gx, gz, speed, reach) || a.arrived) return !a.arrived;
-    if (lawless) return false;
+    if (a.bold) return false;
   }
   return routeTo(e, a, gx, gz, speed, reach);
+}
+
+/**
+ * Where an animal on ground it should keep off comes out of it: straight
+ * outward from the middle of the area it is in (and of any other that lands
+ * it in), or, when ways out have already turned out shut, so many sixths of a
+ * circle round from that. Returns the feet cell, packed, or -1.
+ */
+function wayOut(e: Eco, a: Animal): number {
+  const map = e.trails.map;
+  const turn = ((OUT_TURNS[a.outTurn % OUT_TURNS.length] as number) * Math.PI) / 3;
+  let x = a.x;
+  let z = a.z;
+  for (let pass = 0; pass < 8; pass++) {
+    let inside = false;
+    for (const area of e.avoid) {
+      const dx = x - area.x;
+      const dz = z - area.z;
+      if (dx * dx + dz * dz >= area.radius * area.radius) continue;
+      const ang = Math.atan2(dx, dz) + (pass === 0 ? turn : 0);
+      x = area.x + Math.sin(ang) * (area.radius + OUT_CLEAR);
+      z = area.z + Math.cos(ang) * (area.radius + OUT_CLEAR);
+      inside = true;
+      break;
+    }
+    if (!inside) break;
+  }
+  const cx = Math.floor(x);
+  const cz = Math.floor(z);
+  for (let ring = 0; ring <= BREAK_OUT; ring++) {
+    for (let dz = -ring; dz <= ring; dz++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+        const y = map.levelAt(cx + dx, cz + dz);
+        if (y > 0 && map.roomy(cx + dx, cz + dz)) return packCell(cx + dx, y, cz + dz);
+      }
+    }
+  }
+  return -1;
 }
 
 /** Ask for a route to a point, and stand until it comes. Returns false, with `failed` set, when there is no asking. */
@@ -100,6 +144,14 @@ function routeTo(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach
     a.failed = true;
     return false;
   }
+  const within = e.avoid.length > 0 && e.habitat.inAvoid(a.x, a.z);
+  const out = within ? wayOut(e, a) : -1;
+  if (within && out < 0) {
+    // Nowhere to stand where that way comes out: another way round next time.
+    a.outTurn++;
+    a.failed = true;
+    return false;
+  }
   const x = cell & 1023;
   const z = (cell >> 10) & 1023;
   // A goal that cannot itself be stood in is moved to the nearest place that can.
@@ -108,7 +160,7 @@ function routeTo(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach
   a.anim = 'idle';
   a.tx = gx;
   a.tz = gz;
-  a.ask = e.trails.ask(a, x, cell >> 20, z);
+  a.ask = e.trails.ask(a, x, cell >> 20, z, out);
   return true;
 }
 
@@ -130,11 +182,10 @@ export function pursue(e: Eco, a: Animal, tx: number, tz: number, speed: number,
     const dz = tz - a.tz;
     if (dx * dx + dz * dz < QUARRY_DRIFT * QUARRY_DRIFT) return travelTo(e, a, a.tx, a.tz, speed, reach);
   }
-  const lawless = a.bold || e.habitat.inAvoid(a.x, a.z);
   // Not by sight again to where the straight way has just turned out shut.
-  if (lawless || !(e.now < a.shutUntil && Math.abs(tx - a.shutX) < QUARRY_DRIFT && Math.abs(tz - a.shutZ) < QUARRY_DRIFT)) {
+  if (a.bold || !(e.now < a.shutUntil && Math.abs(tx - a.shutX) < QUARRY_DRIFT && Math.abs(tz - a.shutZ) < QUARRY_DRIFT)) {
     if (walkTo(e, a, tx, tz, speed, reach) || a.arrived) return !a.arrived;
-    if (lawless) return false;
+    if (a.bold) return false;
   }
   return routeTo(e, a, tx, tz, speed, reach);
 }
@@ -174,14 +225,20 @@ export function routeAnswered(e: Eco, ask: Ask, path: Path | null, dry: boolean)
   if (a.ask !== ask) return;
   a.ask = null;
   if (path !== null) {
+    a.outTurn = 0;
     takeRoute(e, a, path);
     return;
   }
   a.nextThink = e.tick;
   if (dry && breakOut(e, a)) return;
-  a.noWayX = a.tx;
-  a.noWayZ = a.tz;
-  a.noWayUntil = e.now + NO_WAY_FOR;
+  if (ask.out >= 0) {
+    // It is the way off this ground that was shut, not the way to the goal: another way out next time, and soon.
+    a.outTurn++;
+  } else {
+    a.noWayX = a.tx;
+    a.noWayZ = a.tz;
+    a.noWayUntil = e.now + NO_WAY_FOR;
+  }
   a.askAfter = e.now + ASK_AGAIN;
   halt(a);
   a.failed = true;

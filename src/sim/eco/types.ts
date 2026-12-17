@@ -99,6 +99,8 @@ export interface Ask {
   readonly gx: number;
   readonly gy: number;
   readonly gz: number;
+  /** Where an animal standing on ground it should keep off is to come out of it, as a packed feet cell, or -1. */
+  readonly out: number;
   /** The animal has changed its mind, or died: the answer is not wanted. */
   dropped: boolean;
 }
@@ -208,6 +210,8 @@ export class Animal implements EntityView {
   noWayUntil = 0;
   /** Clock time before which it asks for no route at all, after a search that failed. */
   askAfter = 0;
+  /** Ways out of ground it should keep off that have turned out shut: the next is tried another way round. */
+  outTurn = 0;
 
   // --- spatial hash ---
   hcell = -1;

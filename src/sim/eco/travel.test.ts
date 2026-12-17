@@ -130,6 +130,57 @@ describe('journeys', () => {
     expect(e.trails.stats.found).toBeGreaterThan(0);
   });
 
+  it('left on ground it should keep off, behind a fence, it finds the way off it and goes on to where it was bound', () => {
+    const world = createFlatWorld(96, 96);
+    const avoid = [{ x: 48, z: 48, radius: 20 }];
+    // A pen open only toward the middle of the ground: the one way out of it starts by going deeper in.
+    wall(world, 58, 42, 58, 54);
+    wall(world, 50, 42, 58, 42);
+    wall(world, 50, 54, 58, 54);
+    const b = bench(world, 54, 48, avoid);
+    const { e, a } = b;
+    let out = false;
+    const back: string[] = [];
+    const think = (who: Animal): void => {
+      if (!who.arrived) travelTo(e, who, 88.5, 48.5, who.sp.walk * 1.6, 1);
+    };
+    think(a);
+    b.run(6000, think, () => {
+      const inside = Math.hypot(a.x - 48, a.z - 48) < 20 - 0.75;
+      if (!inside) out = true;
+      else if (out) back.push(`${a.x.toFixed(1)},${a.z.toFixed(1)}`);
+      return a.arrived;
+    });
+    expect(a.arrived).toBe(true);
+    expect(near(a, 88.5, 48.5, 1.01)).toBe(true);
+    // Once off that ground it did not set foot on it again, and it never walked through the fence.
+    expect(back).toEqual([]);
+    expect(b.problems.filter((p) => !p.startsWith('inside avoided ground'))).toEqual([]);
+    expect(e.trails.stats.found).toBe(1);
+    expect(e.trails.stats.cells).toBeLessThan(2500);
+  });
+
+  it('with the straight way off that ground walled up, it tries another way round', () => {
+    const world = createFlatWorld(96, 96);
+    const avoid = [{ x: 48, z: 48, radius: 20 }];
+    // The same pen, and beyond it a wall right across the map with no gap: where straight outward comes out cannot be reached.
+    wall(world, 58, 42, 58, 54);
+    wall(world, 50, 42, 58, 42);
+    wall(world, 50, 54, 58, 54);
+    wall(world, 64, 0, 64, 95);
+    const b = bench(world, 54, 48, avoid);
+    const { e, a } = b;
+    const think = (who: Animal): void => {
+      if (!who.arrived) travelTo(e, who, 20.5, 48.5, who.sp.walk * 1.6, 1);
+    };
+    think(a);
+    b.run(12000, think, () => a.arrived);
+    expect(a.arrived).toBe(true);
+    expect(near(a, 20.5, 48.5, 1.01)).toBe(true);
+    expect(e.trails.stats.failed).toBeGreaterThan(0);
+    expect(b.problems.filter((p) => !p.startsWith('inside avoided ground'))).toEqual([]);
+  });
+
   it('a place nothing leads to is given up after one cheap look, and not asked about again for a while', () => {
     const world = createFlatWorld(96, 96);
     // A walled yard, too wide for anywhere outside it to count as "beside" its middle.

@@ -54,7 +54,7 @@ let enterGy = 0;
 function canEnter(e: Eco, a: Animal, ix: number, iz: number, y: number): number {
   const w = e.world;
   if (ix < 1 || iz < 1 || ix >= w.sx - 1 || iz >= w.sz - 1) return -1;
-  if (!a.bold && e.avoid.length > 0 && barred(e, a.x, a.z, ix + 0.5, iz + 0.5)) return -1;
+  if (!a.bold && e.avoid.length > 0 && barred(e, a, ix + 0.5, iz + 0.5)) return -1;
   // NaN is the only value unequal to itself: `g === g` is the cheap test for "can stand".
   let g = standHeight(w, ix, y, iz, WALK_OPT);
   if (g === g) {
@@ -74,16 +74,26 @@ function canEnter(e: Eco, a: Animal, ix: number, iz: number, y: number): number 
   return -1;
 }
 
-/** An avoided area bars a step that enters it or goes deeper into it; a step outward is always allowed. */
-function barred(e: Eco, x0: number, z0: number, x1: number, z1: number): boolean {
+/**
+ * An avoided area bars a step that enters it or goes deeper into it; a step
+ * outward is always allowed. An animal already on such ground and following
+ * a route is on its way off it (the path service gives no other route that
+ * touches it), and that way may have to go round a fence, or out of one area
+ * through the edge of the next: it is let take every step of it.
+ */
+function barred(e: Eco, a: Animal, x1: number, z1: number): boolean {
+  const x0 = a.x;
+  const z0 = a.z;
+  let stop = false;
+  let within = false;
   for (const area of e.avoid) {
     const r2 = area.radius * area.radius;
-    const d1 = (x1 - area.x) * (x1 - area.x) + (z1 - area.z) * (z1 - area.z);
-    if (d1 >= r2) continue;
     const d0 = (x0 - area.x) * (x0 - area.x) + (z0 - area.z) * (z0 - area.z);
-    if (d0 >= r2 || d1 < d0) return true;
+    if (d0 < r2) within = true;
+    const d1 = (x1 - area.x) * (x1 - area.x) + (z1 - area.z) * (z1 - area.z);
+    if (d1 < r2 && (d0 >= r2 || d1 < d0)) stop = true;
   }
-  return false;
+  return stop && !(within && a.route !== null);
 }
 
 /** Is the first column this heading crosses into open, and the one after it? */
