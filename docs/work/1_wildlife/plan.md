@@ -45,7 +45,7 @@ New species are rows in the species table with a guild mind. Per-species numbers
 
 - [x] M1 Routes for walkers, wolves keep together, the flower cycle, and repairs for boar, ducks and foxes as the census shows them needed.
 - [x] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
-- [ ] M3 Hawk and owl.
+- [x] M3 Hawk and owl.
 - [ ] M4 Bear.
 - [ ] M5 (stretch) Geese in winter, seals on the beaches.
 - [ ] Spec section 7, README, defect register and the island-level test; full gates; push.
@@ -59,6 +59,12 @@ What the census showed wrong on the way, each repaired with a test seen to fail 
 M2, two simulated years of the real island on three seeds (56 days each, 2026-12-17), start then the end of the second year: squirrel 60, 40 to 50; ibex 16, 14 to 16; heron 12, 12 on every seed. No fox or squirrel starved; foxes held at 9 of 9; one rabbit and 5 to 8 songbirds starved, as in M1. On seed 0, foxes killed 148 rabbits and 18 squirrels, wolves 11 deer and 5 boar, and the herons caught 1,356 fish while the fish held at 733 of 750. Ibex and herons sit at or near their caps, so it is the caps and not food or hunters that hold them.
 
 What the census showed wrong on the way, each repaired with a test seen to fail first: squirrels that starved beside mast because the nearest food, a mushroom under boughs too low to stand beneath, could not be reached and was chosen again and again; foxes that ran from a villager on their way home, trotted back into them and ran again for hours without hunting; and foxes whose warrens had all died out and that would not look at the nearest left, because water lay on the straight line to them.
+
+M3, two simulated years of the real island on three seeds (56 days each, 2026-12-17), two pairs of hawks and two of owls: both at 6 of 6 at the end of every season on every seed, breeding each spring, save one young owl hen, settled in a country of her own, that starved in the last week of the second winter on one seed. Rabbits at the end of a winter 55 to 76, where they were 93 to 103 before, and back to 98 to 116 by the start of the next; squirrels 48 to 51 at the end; foxes 7 to 9 of 9. Over the two years hawks took 26 to 66 rabbits and squirrels and owls 0 to 13, against the foxes' 156 to 163: the owls live almost wholly on voles. On the fixture, with six squirrels, squirrels end at 5 to 12 on the four seeds of the seeds test.
+
+What the probes showed wrong on the way: hens starved on eggs nobody fed them on; owls starved on far too few voles, because a game hour is 60 s of the simulation; a cock that gave all he caught to the hen starved; an owl pair nested deep in the wood sat on boughs with no grass in sight; three pairs of each took the rabbits down to 15 by the end of a winter; and on the fixture the birds took all six squirrels. The tests of the hen fed on the nest, the vole supply and the squirrel beside a trunk each fail with that repair taken out; the cock that feeds himself first, the boughs with no grass in sight and the number of pairs are judged by the two-year island run alone. The new tests fail with each of 14 planted defects; a fifteenth, a stoop on prey standing on ground people keep, cannot happen while the prey keeps off that ground. Setting the clock also stopped moving the time an animal keeps a berth from people, now fixed and tested.
+
+The hawk and owl were looked at in captures of the running game: a hawk perched, front and side, a hen on her nest, a hawk gliding seen from the side, below and behind, a hawk stooping seen from the side and from above, a hawk eating, an owl perched and flying by day, and an owl hunting at night from a bough and low over the trees. At night an owl with its head turned away shows only a dark head over its pale breast. `src/render/entities/models.ts` is at its size limit; the bear's model goes in a file of its own.
 
 ## Outcome
 
