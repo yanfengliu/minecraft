@@ -1,0 +1,55 @@
+# A wider, coherent wildlife ecosystem
+
+Status: active
+Owner: Claude (main session)
+Created: 2026-12-17
+Updated: 2026-12-17
+
+## Problem and outcome
+
+The owner asked (2026-12-16) for other wild animals and an ecosystem that makes sense and convinces. Ten kinds live on the island now, and a two-year headless run of the real island shows that what is there does not hold together:
+
+- Wolves starve with prey standing: 10 died of hunger in two years and 6 came in from beyond the map to replace them. The pack leaves its den on the mountain and scatters, because every walker steers only by what is in front of it and gives up on rough ground; one wolf eats at a kill and the rest never reach it.
+- Meadow flowers fall from about 9,400 to about 450: they die back each winter, and the grass that stays has taken their places by spring.
+- Boar fall from 14 to 6 and ducks from 22 to 14 without recovering; foxes drift down from 6 to 4 with 4 starved.
+- Nothing lives on the mountain but the wolves' den, nothing in the woods but boar and birds, and nothing but gulls and the village's fishers takes fish.
+
+The outcome is an island whose animals reach what they set out for, whose numbers are held by food and by each other and not by newcomers from beyond the map, and which has more kinds in more places doing things a person can watch: a hunter in the air over the meadows, something fishing at the lake, something small in the woods, something on the crags, something that sleeps the winter through.
+
+## Scope
+
+Included: route finding for wild walkers; the flower cycle; whatever the re-measured census still shows wrong for boar, ducks and foxes; new species with their models, minds, stocking, inspector text and tests; the spec's wildlife section and the README; an island-level test of the whole.
+
+New species, in the order they will land, each milestone merged and pushed before the next: squirrel, ibex and heron (they reuse the warren, herd and flock logic); hawk and owl (one new mind); bear (one new mind, sleeps through winter). Geese as winter visitors and seals on the beaches are a stretch, taken only if the earlier milestones are sound.
+
+Excluded: animals that attack the player (combat is a non-goal), sound, insects as simulated animals, and any change to the village simulation beyond what it already reads through `WildlifeApi`.
+
+## Approach
+
+Walkers get routes. The village's A* searcher (`src/sim/nav`) is reused over a walk grid of the animals' own, which treats the avoided areas as walls, with a greedier heuristic because an animal needs a way and not the best way. A route is asked for when a goal is far or the straight way has failed, worked off within a small budget of expansions per tick, and followed cell by cell, so that crags and banks stop nobody who has a way round. Local steering stays for the last few blocks, for flight and for the chase.
+
+Flowers become seasonal: grass comes into flower through spring, flowers fade through autumn and winter, so a meadow blooms every year whatever has been eaten.
+
+New species are rows in the species table with a guild mind. Per-species numbers that were positional arrays (group size, spacing, flight height, home country) move into the table first, so that adding a row is one edit. Each new kind draws on food that exists (mast, fish stock, rabbits, berries, highland browse) and is put in the census, the chart, the inspector and the entity models. Every milestone is measured by the same two-year run of the real island before it lands.
+
+## Acceptance criteria
+
+- [ ] Over two simulated years of the real island with the village, no species needs arrivals from beyond the map, none ends below half of its starting number, and no wolf starves while deer, boar or ibex are at half their cap or more. Checked by a headless island test.
+- [ ] A walker sent to a place it can reach arrives: a test puts a wall or a crag between an animal and its goal and it walks round. Wild animals still never enter the avoided areas.
+- [ ] Flowers at midsummer of the second year are within a third of their number at midsummer of the first. Checked by a flora test.
+- [ ] Each new species is present after two years, breeds, eats what the spec says it eats, and shows in the census, the inspector and the wildlife panel. Checked by soak and behaviour tests on the fixture and by the island test.
+- [ ] Each new species has been looked at in captures of the running game: standing, moving, and doing the thing it is known for.
+- [ ] `npm run verify` passes on the final tree.
+
+## Implementation steps
+
+- [ ] M1 Routes for walkers, wolves keep together, the flower cycle, and repairs for boar, ducks and foxes as the census shows them needed.
+- [ ] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
+- [ ] M3 Hawk and owl.
+- [ ] M4 Bear.
+- [ ] M5 (stretch) Geese in winter, seals on the beaches.
+- [ ] Spec section 7, README, defect register and the island-level test; full gates; push.
+
+## Outcome
+
+Pending. Record the verified revision, checks and limitations at closure.
