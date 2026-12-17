@@ -14,8 +14,10 @@ import { Animal, CAUSES, DIED_AGE, Group, MODE_FLY, MODE_STILL, ST_COURT, ST_DEA
 const CARCASS = 30;
 /** Seconds between a group's chances to pair two of its members. */
 const COURT_EVERY = 240;
-/** How far a male will come to join a group that has none. */
+/** How far off a male is found for a group that has none: he is hers at once, and comes over. */
 const SUITOR_REACH = 130;
+/** Seconds before a male that found no way to the group that sent for him is sent for again. */
+const SUITOR_RETRY = 600;
 /** A female carries her young for between this much and this much of her species' gestation. */
 const CARRY_LEAST = 0.9;
 const CARRY_MOST = 1.15;
@@ -136,16 +138,23 @@ export function closeGroup(e: Eco, g: Group): void {
   e.groupCount[g.sp.index] = (e.groupCount[g.sp.index] as number) - 1;
 }
 
+/**
+ * Is this the time of year a species pairs? The young come in their season,
+ * so the courting runs a gestation ahead of it: it begins while the season
+ * before is ending and stops when a litter could no longer be born in time.
+ */
+export function courting(sp: Species, now: number): boolean {
+  const carry = sp.gestation * DAY_SECONDS;
+  return (sp.breed[seasonAt(now + carry * CARRY_LEAST)] as boolean) && (sp.breed[seasonAt(now + carry * CARRY_MOST + BIRTH_SLACK)] as boolean);
+}
+
 /** A grown, well-fed female of this group that is not carrying or nursing and may breed now, or null. */
 export function readyFemale(e: Eco, g: Group): Animal | null {
   const sp = g.sp;
   const k = sp.index;
   const now = e.now;
   if (now < g.nextCourt) return null;
-  // The young come in their season, so the courting runs a gestation ahead of it: it begins while the season
-  // before is ending and stops when a litter could no longer be born in time.
-  const carry = sp.gestation * DAY_SECONDS;
-  if (!sp.breed[seasonAt(now + carry * CARRY_LEAST)] || !sp.breed[seasonAt(now + carry * CARRY_MOST + BIRTH_SLACK)]) return null;
+  if (!courting(sp, now)) return null;
   // One chance every few hours, and it may not take: a group's young arrive over days, not all at once.
   g.nextCourt = now + COURT_EVERY;
   if (!e.rng.chance(sp.fertility)) return null;
@@ -178,12 +187,66 @@ export function conceive(e: Eco, f: Animal, m: Animal): void {
   }
 }
 
+/** Move an animal from its group into another. */
+export function changeGroup(a: Animal, g: Group): void {
+  const old = a.group.members;
+  old.splice(old.indexOf(a), 1);
+  a.group = g;
+  g.members.push(a);
+  a.suit = null;
+}
+
+/**
+ * Can his group do without this male? It can when it has another grown male,
+ * or no grown female that may still want him this season: one that is neither
+ * carrying nor nursing.
+ */
+function spare(e: Eco, m: Animal): boolean {
+  let waiting = 0;
+  let males = 0;
+  for (const o of m.group.members) {
+    if (o.mother || !isAdult(o, e.now)) continue;
+    if (!o.female) males++;
+    else if (o.dueAt === 0 && o.young === 0) waiting++;
+  }
+  return waiting === 0 || males >= 2;
+}
+
+/**
+ * A herd or sounder with no grown male, and none near, sends for one: the
+ * nearest that his own group can spare, however far off. He walks over
+ * (`courtAfar` in grazers.ts) and is one of them when he gets there; only then
+ * can anything come of it. One is sent for at a time.
+ */
+function sendFor(e: Eco, g: Group, f: Animal): void {
+  let best: Animal | null = null;
+  let bestD = Infinity;
+  for (const m of e.animals) {
+    if (m.sp !== g.sp || m.group === g || !m.alive) continue;
+    if (m.suit === g) return;
+    if (m.suit !== null || e.now < m.suitAfter || !readyMale(e, m) || !spare(e, m)) continue;
+    const d = (m.x - f.x) * (m.x - f.x) + (m.z - f.z) * (m.z - f.z);
+    if (d < bestD) {
+      bestD = d;
+      best = m;
+    }
+  }
+  if (best) best.suit = g;
+}
+
+/** He found no way to the group that sent for him: he is left alone for a while, and another may be sent for. */
+export function suitFailed(e: Eco, m: Animal): void {
+  m.suit = null;
+  m.suitAfter = e.now + SUITOR_RETRY;
+}
+
 /**
  * Find a pair ready to breed and start them courting. Returns [female, male],
  * or null. The male is one of her own group if it has one. If it has none, and
  * the species lives in herds or warrens, a male comes over from the nearest
  * group that has one and stays: left to chance, small groups drift to a single
- * sex and the species stops breeding with animals to spare.
+ * sex and the species stops breeding with animals to spare. A herd or sounder
+ * with none that near sends for one from further off.
  */
 export function pairUp(e: Eco, g: Group): [Animal, Animal] | null {
   const f = readyFemale(e, g);
@@ -194,7 +257,9 @@ export function pairUp(e: Eco, g: Group): [Animal, Animal] | null {
     return [f, m];
   }
   const type = g.sp.groupType;
-  if ((type !== GT_BAND && type !== GT_WARREN) || g.members.length >= g.sp.groupMax) return null;
+  if (type !== GT_BAND && type !== GT_WARREN) return null;
+  // A full warren has no room for him. A herd has no walls: it divides when it is too many.
+  if (type === GT_WARREN && g.members.length >= g.sp.groupMax) return null;
   const n = e.hash.collect(f.x, f.z, SUITOR_REACH, bit(g.sp.index), e.found);
   let best: Animal | null = null;
   let bestD = Infinity;
@@ -207,11 +272,11 @@ export function pairUp(e: Eco, g: Group): [Animal, Animal] | null {
       best = m;
     }
   }
-  if (!best) return null;
-  const old = best.group.members;
-  old.splice(old.indexOf(best), 1);
-  best.group = g;
-  g.members.push(best);
+  if (!best) {
+    if (type === GT_BAND) sendFor(e, g, f);
+    return null;
+  }
+  changeGroup(best, g);
   conceive(e, f, best);
   return [f, best];
 }
@@ -274,10 +339,12 @@ export function birth(e: Eco, mother: Animal): Animal[] {
   // kind, if one is old enough to go: one of the mother's own group when that is full as well, as a pack of
   // five wolves is. A species kept at its cap with no young for years on end loses a whole generation to age
   // together, and what is left of five wolves may then be all of one sex. (A full group in a country that has
-  // room is another matter: it divides, and nobody makes way.)
+  // room is another matter: it divides, and nobody makes way.) A herd or sounder has no den to be full: its
+  // young are all born, and it divides when they are weaned. Cut to what a sounder of six had room for, three
+  // sows in one had a piglet each.
   let fit = 0;
   for (; fit < n; fit++) {
-    const groupFull = g.members.length + fit >= sp.groupMax;
+    const groupFull = sp.groupType !== GT_BAND && g.members.length + fit >= sp.groupMax;
     const countryFull = have + fit >= cap;
     if (!groupFull && !countryFull) continue;
     const old = !countryFull ? null : groupFull ? elder(e, k, mother, g) : elder(e, k, mother);

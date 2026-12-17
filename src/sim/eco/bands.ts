@@ -10,8 +10,8 @@ import { standHeight } from '../../world/walk';
 import { wait } from './brain';
 import { H_MEADOW, H_WOOD, STRIDE } from './habitat';
 import { WALK_OPT, halt, walkTo } from './motion';
-import { addGroup, closeGroup, pairUp } from './population';
-import { ACT_FEED, ACT_REST, BOAR, GT_WARREN } from './species';
+import { addGroup, changeGroup, closeGroup, isAdult, pairUp } from './population';
+import { ACT_FEED, ACT_REST, BOAR, GT_BAND, GT_WARREN } from './species';
 import type { Eco } from './state';
 import { FOOD } from './terrain';
 import { type Animal, GM_ALARM, GM_FEED, GM_REST, GM_SHELTER, GM_SLEEP, type Group, ST_COURT } from './types';
@@ -204,9 +204,8 @@ function split(e: Eco, g: Group): void {
   const k = sp.index;
   g.nextSplit = e.now + 60;
   if ((e.groupCount[k] as number) >= (e.maxGroups[k] as number)) return;
-  const free = g.members.filter((m) => !m.mother && m.young === 0 && m.dueAt === 0);
-  const take = Math.min(free.length, Math.floor(g.members.length / 2));
-  if (take < sp.groupMin) return;
+  const party = leavers(e, g);
+  if (party.length < sp.groupMin) return;
   const h = e.habitat;
   const spot = e.spot;
   const warren = sp.groupType === GT_WARREN;
@@ -233,12 +232,46 @@ function split(e: Eco, g: Group): void {
   ng.feedUntil = e.now + 240;
   ng.mode = g.mode;
   ng.nextSplit = e.now + 600;
-  for (let i = 0; i < take; i++) {
-    const m = free[i] as Animal;
-    g.members.splice(g.members.indexOf(m), 1);
-    m.group = ng;
-    ng.members.push(m);
+  for (const m of party) changeGroup(m, ng);
+}
+
+/**
+ * Who goes when a group divides: about half of it, from those free to go (not
+ * carrying, nursing or at heel). From a herd or sounder a grown female goes,
+ * and a grown male when there is one to spare, with the half-grown and more
+ * of the grown turn and turn about; the group they leave keeps a grown animal
+ * of each sex if it had one. Taken in the order they happened to stand in,
+ * the leavers were often the males alone, and neither half bred again. With
+ * no grown female free to go, the herd waits until its young are weaned.
+ */
+function leavers(e: Eco, g: Group): Animal[] {
+  const want = Math.floor(g.members.length / 2);
+  const free = g.members.filter((m) => !m.mother && m.young === 0 && m.dueAt === 0);
+  if (g.sp.groupType !== GT_BAND) return free.slice(0, want);
+  const lists: Animal[][] = [[], [], []];
+  const grown = [0, 0];
+  for (const m of g.members) {
+    if (m.mother || !isAdult(m, e.now)) continue;
+    grown[m.female ? 0 : 1]++;
   }
+  for (const m of free) (lists[!isAdult(m, e.now) ? 2 : m.female ? 0 : 1] as Animal[]).push(m);
+  // One grown animal of each sex stays behind.
+  const most = [(grown[0] as number) - 1, (grown[1] as number) - 1, Infinity];
+  const out: Animal[] = [];
+  if ((lists[0] as Animal[]).length === 0 || (most[0] as number) < 1) return out;
+  const taken = [0, 0, 0];
+  for (let any = true; any && out.length < want; ) {
+    any = false;
+    for (let c = 0; c < 3 && out.length < want; c++) {
+      const list = lists[c] as Animal[];
+      const t = taken[c] as number;
+      if (t >= list.length || t >= (most[c] as number)) continue;
+      out.push(list[t] as Animal);
+      taken[c] = t + 1;
+      any = true;
+    }
+  }
+  return out;
 }
 
 /** A group too small to last joins the nearest other of its kind that has room. */

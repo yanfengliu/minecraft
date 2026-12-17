@@ -9,12 +9,13 @@ import { B } from '../../world/blocks';
 import { standCellNear } from '../../world/walk';
 import { alarmGroup, eatFood, findFood, fleeFrom, followMother, runSpeed, wait } from './brain';
 import { WALK_OPT, footingOk, halt, unstick, walkTo } from './motion';
+import { changeGroup, courting, readyMale, suitFailed } from './population';
 import { BOAR, GT_WARREN } from './species';
 import type { Eco } from './state';
 import { travelTo, underWay } from './travel';
 import {
   type Animal, GM_ALARM, GM_FEED, GM_SHELTER, GM_SLEEP, type Group, MODE_STILL, MODE_WALK, ST_COURT, ST_EAT, ST_FLEE, ST_HIDE,
-  ST_IDLE, ST_REST, ST_SEEK, ST_SLEEP, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_DAY, WHY_FED, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER,
+  ST_IDLE, ST_REST, ST_SEEK, ST_SLEEP, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY, WHY_FED, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER,
   WHY_NIGHT, WHY_NONE, WHY_PERSON, WHY_RAIN, WHY_STARVING,
 } from './types';
 
@@ -37,6 +38,8 @@ const LONG_NAP = 10;
 const ON_THE_WAY = 4;
 /** How far an animal caught in the open by rain will look for a tree to stand under. */
 const SHELTER_REACH = 6;
+/** How near the group that sent for him a male counts as having come to it. */
+const SUIT_NEAR = 24;
 
 /** Where a rabbit sits in its warren: all in the home cell, a little apart. */
 function seatX(a: Animal): number {
@@ -160,12 +163,51 @@ export function thinkGrazer(e: Eco, a: Animal): void {
   // The ground can change under an animal that is standing still: a block placed, or dug away.
   if (a.mode === MODE_STILL && !footingOk(e, a)) unstick(e, a);
 
+  if (a.suit !== null && courtAfar(e, a)) return;
+
   if (g.mode === GM_FEED || a.hunger > STARVING || a.astray) feed(e, a, g);
   else if (g.mode === GM_ALARM) {
     // The herd is alert but nothing has come near this one: stand and watch.
     if (a.mode === MODE_STILL) a.anim = 'idle';
     wait(e, a, 1);
   } else layUp(e, a, g);
+}
+
+/**
+ * A male sent for by a herd or sounder that has none (`sendFor` in
+ * population.ts) walks to it, through the night if need be, and is one of
+ * them when he gets there. Returns true while that is what he is doing.
+ */
+function courtAfar(e: Eco, a: Animal): boolean {
+  const to = a.suit as Group;
+  // Called off: they are gone, the season is over, or they have a male now.
+  if (to.gone || to.members.length === 0 || !courting(a.sp, e.now) || to.members.some((m) => readyMale(e, m))) {
+    a.suit = null;
+    return false;
+  }
+  // Starving, he eats where he stands until he can travel on, as one cut off from his herd does.
+  if (a.hunger > STARVING) a.astray = true;
+  if (a.astray) {
+    if (a.hunger >= FED_ENOUGH) return false;
+    a.astray = false;
+  }
+  const dx = to.mx - a.x;
+  const dz = to.mz - a.z;
+  if (dx * dx + dz * dz < SUIT_NEAR * SUIT_NEAR) {
+    changeGroup(a, to);
+    wait(e, a, 1);
+    return true;
+  }
+  if (a.state !== ST_TRAVEL || a.why !== WHY_BREED || !underWay(a)) {
+    a.state = ST_TRAVEL;
+    a.why = WHY_BREED;
+    if (!travelTo(e, a, to.mx, to.mz, a.sp.walk * 2.4, 4) && a.failed) {
+      suitFailed(e, a);
+      return false;
+    }
+  }
+  wait(e, a, underWay(a) ? ON_THE_WAY : 2);
+  return true;
 }
 
 function beginEating(e: Eco, a: Animal): void {

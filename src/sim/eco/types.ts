@@ -238,6 +238,9 @@ export class Animal implements EntityView {
   /** Clock time she gives birth, or 0. */
   dueAt = 0;
   nextBreed = 0;
+  /** A male on his way to a group that has none: which, and when he may next be sent for after failing to get to one. */
+  suit: Group | null = null;
+  suitAfter = 0;
 
   // --- hunting ---
   prey: Animal | null = null;
