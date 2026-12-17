@@ -10,12 +10,13 @@ import { mastCapacity } from './bands';
 import { takeOff } from './birds';
 import { treeFoot } from './climbing';
 import { denSite } from './dens';
+import { nestTree } from './eyrie';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { addAnimal, addGroup } from './population';
 import {
-  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_FLOCK, GT_SCHOOL, GULL, HERON, IBEX, KIND_COUNT, RABBIT, SONGBIRD, SPECIES, SQUIRREL,
-  type Species, WILD_KINDS, WOLF, type WildKind,
+  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
+  SPECIES, SQUIRREL, type Species, WILD_KINDS, WOLF, type WildKind,
 } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
@@ -54,6 +55,10 @@ function carrying(e: Eco): number[] {
   if (wood > 0.1) out[SQUIRREL] = clamp(Math.round(wood / 0.25), 1, 10) * 3;
   if (high > 0.15) out[IBEX] = clamp(Math.round(high / 0.8), 1, 3) * 4;
   out[HERON] = waters(e, SPECIES[HERON] as Species).length * 2;
+  // A pair of hawks to every ten hectares of open country and wood, and a pair of owls to every five of wood: a
+  // pair holds a wide country, and an island this size has room for two or so of each.
+  if (meadow > 0.3 && wood > 0.1) out[HAWK] = clamp(Math.round((meadow + wood) / 10), 1, 2) * 2;
+  if (meadow > 0.2 && wood > 0.2) out[OWL] = clamp(Math.round(wood / 5), 1, 2) * 2;
   return out;
 }
 
@@ -157,6 +162,7 @@ function homeSite(e: Eco, sp: Species, out: Spot): boolean {
     for (let t = 0; t < 30; t++) {
       if (!h.pick(cls, e.rng, spot) || h.inAvoid(spot.x, spot.z) || !h.inWorld(spot.x, spot.z, 6)) continue;
       if (sp.climbs && !treeFoot(e, spot.x, spot.z, 5, spot)) continue;
+      if (sp.groupType === GT_EYRIE && !nestTree(e, spot.x, spot.z, 25, k, null, spot)) continue;
       let y = spot.y;
       if (walker) {
         // On open ground: a den in a hollow under a pine would be a home nothing could walk out of.

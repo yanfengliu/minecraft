@@ -15,6 +15,7 @@ import { thinkBird } from './birds';
 import { alarmGroup, forgetOutOfReach, needs, wait } from './brain';
 import { updateFlock } from './flock';
 import { updateDen } from './dens';
+import { updateEyrie } from './eyrie';
 import { thinkFox } from './fox';
 import type { PlantCover } from './flora';
 import { thinkGrazer } from './grazers';
@@ -24,10 +25,11 @@ import { advance } from './movers';
 import type { Answer } from './trails';
 import { routeAnswered } from './travel';
 import { bury, isAdult, kill } from './population';
+import { thinkRaptor } from './raptors';
 import { type Populations, arrivals, seed } from './seeding';
 import {
-  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_FLOCK, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HERON, IBEX, KIND_COUNT,
-  RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
+  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_EYRIE, GT_FLOCK, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HAWK, HERON, IBEX,
+  KIND_COUNT, OWL, RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
 } from './species';
 import { Eco } from './state';
 import { type Animal, DIED_AGE, DIED_HUNGER, DIED_HUNTER, DIED_PREDATOR, type Group, ST_HIDE, WHY_PERSON } from './types';
@@ -367,6 +369,7 @@ GROUP_LOGIC[GT_SOLO] = updateDen;
 GROUP_LOGIC[GT_PACK] = updatePack;
 GROUP_LOGIC[GT_FLOCK] = updateFlock;
 GROUP_LOGIC[GT_SCHOOL] = updateSchool;
+GROUP_LOGIC[GT_EYRIE] = updateEyrie;
 
 /** What an animal of each species does when it thinks, by species index. */
 const MIND: ((e: Eco, a: Animal) => void)[] = [];
@@ -383,6 +386,8 @@ MIND[FISH] = thinkFish;
 MIND[SQUIRREL] = thinkGrazer;
 MIND[IBEX] = thinkGrazer;
 MIND[HERON] = thinkBird;
+MIND[HAWK] = thinkRaptor;
+MIND[OWL] = thinkRaptor;
 
 function think(e: Eco, a: Animal): void {
   if (!a.alive) {

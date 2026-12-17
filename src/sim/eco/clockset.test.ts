@@ -26,7 +26,7 @@ describe('when the clock is set rather than stepped', () => {
   it('put forward a week, nobody is older, hungrier, dead or born for it', () => {
     // No hunters, and a country a day and a half old in which nobody is yet near its end and no young are yet
     // due: in the hour that follows the jump nothing can die or be born except by the jump.
-    const rig = makeRig({ startDay: 1, eco: { populations: { fox: 0, wolf: 0 }, immigration: false } });
+    const rig = makeRig({ startDay: 1, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0 }, immigration: false } });
     rig.days(0.5);
     const before = new Map(onLand(rig).map((v) => [v.id, bars(rig, v)]));
     const counts = tally(onLand(rig));
@@ -128,7 +128,7 @@ describe('when the clock is set rather than stepped', () => {
     // Dusk again, and back only to earlier the same dusk, so the herds and warrens have no cause to change
     // what they are at. A grazer standing about looks up every ten seconds or so and now and then strolls on.
     // One still counting the seconds to a moment that is now an hour off would stand like a stone till then.
-    const rig = makeRig({ startDay: 8, startHour: 19.5, weather: 'clear', eco: { populations: { fox: 0, wolf: 0 }, immigration: false } });
+    const rig = makeRig({ startDay: 8, startHour: 19.5, weather: 'clear', eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0 }, immigration: false } });
     rig.days(0.03);
     const idle = rig.living().filter((v) => (v.kind === 'rabbit' || v.kind === 'deer' || v.kind === 'boar') && doing(rig, v) === 'Standing about.');
     expect(idle.length).toBeGreaterThan(40);
@@ -148,7 +148,7 @@ describe('when the clock is set rather than stepped', () => {
 
   it('a body lies as long after the clock is put back, or forward, as it would have lain', () => {
     for (const hours of [-6, 24 * 7]) {
-      const rig = makeRig({ startDay: 8, eco: { populations: { fox: 0, wolf: 0 }, immigration: false } });
+      const rig = makeRig({ startDay: 8, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0 }, immigration: false } });
       rig.days(0.01);
       const deer = rig.living('deer')[0] as EntityView;
       expect(rig.eco.wildlife.harvest(deer.id)).not.toBeNull();
@@ -165,7 +165,7 @@ describe('when the clock is set rather than stepped', () => {
   it('an animal frightened from a place gives it a berth as long after the clock is set as it would have', () => {
     for (const hours of [-6, 24 * 7]) {
       const people: EntityView[] = [];
-      const rig = makeRig({ startDay: 8, startHour: 10, weather: 'clear', people, eco: { populations: { fox: 0, wolf: 0 }, immigration: false } });
+      const rig = makeRig({ startDay: 8, startHour: 10, weather: 'clear', people, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0 }, immigration: false } });
       rig.days(0.01);
       const e = (rig.eco as unknown as { e: { now: number; byId: Map<number, { shyUntil: number }> } }).e;
       const deer = rig.living('deer')[0] as EntityView;
@@ -185,7 +185,7 @@ describe('when the clock is set rather than stepped', () => {
   });
 
   it('a doe in young before the clock is put forward is still in young after, and drops them when her time comes', () => {
-    const rig = makeRig({ startDay: 0, eco: { populations: { fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0, squirrel: 0, ibex: 0, heron: 0 }, immigration: false } });
+    const rig = makeRig({ startDay: 0, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0, squirrel: 0, ibex: 0, heron: 0 }, immigration: false } });
     rig.days(1);
     const carrying = (): EntityView[] => rig.living('rabbit').filter((v) => rig.eco.inspect(v.id)?.lines.includes('Carrying young.'));
     const does = carrying();

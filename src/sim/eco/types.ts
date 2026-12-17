@@ -258,6 +258,12 @@ export class Animal implements EntityView {
   nextRaid = 0;
   /** Hunger the kill it is eating will take off. */
   meal = 0;
+  /** The quarry of a bird's stoop has seen it coming. */
+  seen = false;
+  /** Food a bird of prey is taking to its nest, as the hunger it will take off. */
+  carry = 0;
+  /** When a hunting bird next looks round for quarry. */
+  nextLook = 0;
 
   // --- flight ---
   /** Where it means to land. */

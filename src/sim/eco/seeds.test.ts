@@ -93,8 +93,9 @@ describe(`${SEEDS.length} seeds, ${FULL ? `${YEARS} years` : 'a spring and a sum
       for (const kind of ['deer', 'rabbit', 'boar', 'songbird', 'duck']) expect(of(end, kind).births, `${kind} births, seed ${run.seed}`).toBeGreaterThan(0);
       expect(of(end, 'rabbit').births, `rabbit births, seed ${run.seed}`).toBeGreaterThan(30);
       expect(of(end, 'rabbit').killed, `rabbits taken, seed ${run.seed}`).toBeGreaterThan(10);
-      // Every animal a hunter took is a kill some hunter made: foxes the small game, wolves the big.
-      expect(run.kills.fox, `fox kills, seed ${run.seed}`).toBe(of(end, 'rabbit').killed + of(end, 'squirrel').killed);
+      // Every animal a hunter took is a kill some hunter made: foxes, hawks and owls the small game, wolves the big.
+      const small = (run.kills.fox ?? 0) + (run.kills.hawk ?? 0) + (run.kills.owl ?? 0);
+      expect(small, `fox, hawk and owl kills, seed ${run.seed}`).toBe(of(end, 'rabbit').killed + of(end, 'squirrel').killed);
       expect(run.kills.wolf, `wolf kills, seed ${run.seed}`).toBe(of(end, 'deer').killed + of(end, 'boar').killed + of(end, 'ibex').killed);
     }
   });

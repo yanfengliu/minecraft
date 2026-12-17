@@ -12,7 +12,7 @@ import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD } from './country';
 
 // New kinds are added at the end: the order is the order they are stocked in, and so of the chance each draws.
 export const WILD_KINDS = [
-  'deer', 'rabbit', 'boar', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron',
+  'deer', 'rabbit', 'boar', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl',
 ] as const satisfies readonly EntityKind[];
 export type WildKind = (typeof WILD_KINDS)[number];
 export const KIND_COUNT = WILD_KINDS.length;
@@ -31,6 +31,8 @@ export const FISH = 9;
 export const SQUIRREL = 10;
 export const IBEX = 11;
 export const HERON = 12;
+export const HAWK = 13;
+export const OWL = 14;
 
 /** What a species is doing at this hour, by its daily habit. */
 export const ACT_FEED = 0;
@@ -44,6 +46,8 @@ export const GT_SOLO = 2;
 export const GT_PACK = 3;
 export const GT_FLOCK = 4;
 export const GT_SCHOOL = 5;
+/** A pair of birds of prey holding a country round their nest tree. */
+export const GT_EYRIE = 6;
 
 // What a mouthful can be. A species' `diet` is a mask of these.
 export const FOOD_GRASS = 1;
@@ -270,6 +274,28 @@ export const SPECIES: readonly Species[] = [
     diet: 0, wet: true, pond: 200,
     breed: SPRING, litter: [1, 2], gestation: 3, rebreed: 20, fertility: 0.35, birthScale: 0.55, meat: 0, hide: 0,
     habit: [-1, 5, -5, 1.5, ACT_FEED, ACT_SLEEP], think: 30, capFactor: 2, capMin: 4, arrive: 2,
+  },
+  {
+    // The hunter in the air by day: it soars over the meadows or watches them from a tree at their edge, drops on
+    // voles in the grass, and takes a rabbit or a squirrel caught in the open. A pair holds its country.
+    ...PLAIN, index: HAWK, kind: 'hawk', label: 'Hawk', male: 'Tiercel', female: 'Hawk', young: 'Eyas', band: 'cast',
+    groupType: GT_EYRIE, groupMin: 1, groupMax: 4, groupSize: 2, apart: 110, home: WOODLAND,
+    walk: 0.4, run: 0.4, fly: 8, altitude: 20, stamina: 200, flight: 20, wary: [0, 0],
+    lifespan: 168, mature: 28, wean: 6, hungerPerDay: 0.45, bite: 0.85, eatTime: 40,
+    diet: 0,
+    breed: SPRING, litter: [1, 3], gestation: 3, rebreed: 24, fertility: 0.45, birthScale: 0.6, meat: 0, hide: 0,
+    habit: [0.5, 6, -6, -0.5, ACT_FEED, ACT_SLEEP], think: 10, capFactor: 1.5, capMin: 4, arrive: 2,
+  },
+  {
+    // The hunter of the night: it watches the meadows and the edges of the woods from a bough and drops on what
+    // moves in the grass, voles mostly, now and then a rabbit out at dusk or dawn. It sleeps the day in its tree.
+    ...PLAIN, index: OWL, kind: 'owl', label: 'Owl', male: 'Cock', female: 'Hen', young: 'Owlet', band: 'parliament',
+    groupType: GT_EYRIE, groupMin: 1, groupMax: 4, groupSize: 2, apart: 90, home: WOODLAND,
+    walk: 0.4, run: 0.4, fly: 6, altitude: 5, stamina: 200, flight: 12, wary: [0, 0],
+    lifespan: 168, mature: 28, wean: 6, hungerPerDay: 0.45, bite: 0.85, eatTime: 40,
+    diet: 0,
+    breed: SPRING, litter: [1, 3], gestation: 3, rebreed: 24, fertility: 0.45, birthScale: 0.6, meat: 0, hide: 0,
+    habit: [-1.5, 0.5, -0.5, 4, ACT_SLEEP, ACT_FEED], think: 10, capFactor: 1.5, capMin: 4, arrive: 2,
   },
 ];
 

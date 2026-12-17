@@ -4,10 +4,10 @@
 
 import type { InspectInfo } from '../api';
 import { DAY_SECONDS, DAYS_PER_SEASON, DAYS_PER_YEAR } from '../clock';
-import { FISH, GT_SOLO, HERON } from './species';
+import { FISH, GT_EYRIE, GT_SOLO, HERON, OWL } from './species';
 import type { Eco } from './state';
 import {
-  type Animal, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT, ST_IDLE,
+  type Animal, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT, ST_IDLE,
   ST_PERCH, ST_REST, ST_ROOST, ST_SEEK, ST_SLEEP, ST_STALK, ST_SWIM, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY,
   WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER, WHY_NIGHT, WHY_PERSON, WHY_PREDATOR, WHY_RAIN, WHY_SEASON,
   WHY_STARVING, WHY_TIRED,
@@ -55,6 +55,27 @@ const WHY: Record<number, string> = {
   [WHY_SEASON]: 'The season is turning.',
 };
 
+/** What a hawk or an owl is about, where the general words would be wrong for a bird of prey. */
+function raptorDoing(a: Animal): string | undefined {
+  const owl = a.sp.index === OWL;
+  switch (a.state) {
+    case ST_HUNT:
+      if (a.mode === MODE_FLY) return owl ? 'Quartering the meadow' : 'Soaring over the meadow';
+      return 'Watching the ground from a perch';
+    case ST_CHASE:
+      return a.prey ? `Stooping on a ${a.prey.sp.label.toLowerCase()}` : 'Dropping on something in the grass';
+    case ST_FEED:
+      if (a.why === WHY_BREED) return 'Eating what its mate brought';
+      return a.meal > 0.11 ? 'Eating its kill' : 'Eating a vole';
+    case ST_TRAVEL:
+      return a.carry > 0 ? 'Taking food to the nest' : undefined;
+    case ST_PERCH:
+      return a.dueAt > 0 || a.young > 0 ? 'Sitting on the nest' : undefined;
+    default:
+      return undefined;
+  }
+}
+
 function age(days: number): string {
   if (days < 1) return 'born today';
   if (days < DAYS_PER_YEAR) return `${Math.floor(days)} ${Math.floor(days) === 1 ? 'day' : 'days'} old`;
@@ -77,6 +98,7 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   if (a.state === ST_SWIM && sp.index !== FISH) doing = 'Paddling';
   if (sp.index === HERON && a.state === ST_HUNT) doing = 'Watching the water';
   if (sp.index === HERON && a.state === ST_EAT) doing = 'Striking at a fish';
+  if (sp.groupType === GT_EYRIE) doing = raptorDoing(a) ?? doing;
   lines.push(`${doing}.`);
   const why = a.alive ? WHY[a.why] : undefined;
   if (why) lines.push(why);
@@ -84,9 +106,13 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   if (a.alive) {
     const n = a.group.members.length;
     if (sp.groupType === GT_SOLO) lines.push(n > 1 ? `Shares its den with ${n - 1} young.` : 'Lives alone.');
-    else if (n > 1) lines.push(`One of a ${sp.band} of ${n}.`);
+    else if (sp.groupType === GT_EYRIE) {
+      const mate = a.group.members.some((m) => m !== a && !m.mother && m.female !== a.female && (e.now - m.born) / DAY_SECONDS >= sp.mature);
+      if (a.mother) lines.push('Fed at the nest.');
+      else lines.push(mate ? 'Holds a country with its mate.' : grown ? 'Has no mate.' : 'Not yet paired.');
+    } else if (n > 1) lines.push(`One of a ${sp.band} of ${n}.`);
     else lines.push(`The last of its ${sp.band}.`);
-    if (a.dueAt > 0) lines.push('Carrying young.');
+    if (a.dueAt > 0) lines.push(sp.fly > 0 ? 'Has eggs.' : 'Carrying young.');
     else if (a.young > 0) lines.push(`Raising ${a.young} young.`);
   }
 

@@ -465,7 +465,7 @@ describe('keeping away from people', () => {
 
   it('wild animals keep out of an avoided area', () => {
     const area = { x: FIXTURE.meadow.x, z: FIXTURE.meadow.z, radius: 32 };
-    const rig = makeRig({ eco: { avoid: [area], populations: { songbird: 0, crow: 0, gull: 0, duck: 0, heron: 0, fish: 0 }, immigration: false }, startDay: 1 });
+    const rig = makeRig({ eco: { avoid: [area], populations: { songbird: 0, crow: 0, gull: 0, duck: 0, heron: 0, hawk: 0, owl: 0, fish: 0 }, immigration: false }, startDay: 1 });
     const inside = (v: EntityView): boolean => Math.hypot(v.x - area.x, v.z - area.z) < area.radius - 0.75;
     expect(rig.living().filter(inside)).toEqual([]);
     const trespass: string[] = [];
