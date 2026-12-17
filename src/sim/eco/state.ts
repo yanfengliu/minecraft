@@ -143,6 +143,7 @@ export class Eco {
       a.shutUntil += seconds;
       a.noWayUntil += seconds;
       a.askAfter += seconds;
+      a.shyUntil += seconds;
       // Zero means she is not carrying, and must go on meaning it.
       if (a.dueAt !== 0) a.dueAt = a.dueAt + seconds || Number.MIN_VALUE;
     }

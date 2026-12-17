@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityView } from '../api';
 import { DAY_SECONDS, HOUR_SECONDS } from '../clock';
-import { type Rig, makeRig } from './testkit';
+import { type Rig, makeRig, makeView } from './testkit';
 
 // The game's almanac sets the clock: "next day" and "next season" put it
 // forward, and the hour can be moved either way. The time between was not
@@ -159,6 +159,28 @@ describe('when the clock is set rather than stepped', () => {
       expect(rig.eco.views.includes(deer), `still lying, ${hours} h`).toBe(true);
       rig.ticks(40);
       expect(rig.eco.views.includes(deer), `cleared away, ${hours} h`).toBe(false);
+    }
+  });
+
+  it('an animal frightened from a place gives it a berth as long after the clock is set as it would have', () => {
+    for (const hours of [-6, 24 * 7]) {
+      const people: EntityView[] = [];
+      const rig = makeRig({ startDay: 8, startHour: 10, weather: 'clear', people, eco: { populations: { fox: 0, wolf: 0 }, immigration: false } });
+      rig.days(0.01);
+      const e = (rig.eco as unknown as { e: { now: number; byId: Map<number, { shyUntil: number }> } }).e;
+      const deer = rig.living('deer')[0] as EntityView;
+      const a = e.byId.get(deer.id);
+      if (!a) throw new Error('no deer');
+      people.push(makeView(900001, 'villager', deer.x + 4, deer.y, deer.z));
+      for (let i = 0; i < 100 && a.shyUntil <= e.now; i++) rig.ticks(1);
+      expect(a.shyUntil, `frightened, ${hours} h`).toBeGreaterThan(e.now);
+      people.length = 0;
+      rig.ticks(10);
+      const left = a.shyUntil - e.now;
+      rig.clock.time += hours * HOUR_SECONDS;
+      rig.ticks(1);
+      // As much of it left as before, give or take the step: not the hours the clock moved by.
+      expect(Math.abs(a.shyUntil - e.now - left), `berth left, ${hours} h`).toBeLessThanOrEqual(0.11);
     }
   });
 
