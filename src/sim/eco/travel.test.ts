@@ -285,4 +285,25 @@ describe('journeys', () => {
     // It did not take all day about it.
     expect(thoughts).toBeLessThan(150);
   });
+
+  it('one following another up a blind alley that points at it gives the straight way up and is led round', () => {
+    const world = createFlatWorld(96, 96);
+    // A passage one block wide and twelve long, open only at the end away from the one it follows, as a spur of
+    // high ground with a drop on three sides is.
+    wall(world, 44, 40, 44, 52);
+    wall(world, 46, 40, 46, 52);
+    wall(world, 45, 52, 45, 52);
+    const b = bench(world, 45, 46);
+    const { e, a } = b;
+    // Sent after it again every second, as a cub is after its mother: each time the walker is given much the same goal.
+    let thoughts = 0;
+    const think = (who: Animal): void => {
+      thoughts++;
+      if (!near(who, 45.5, 80.5, 1.6)) pursue(e, who, 45.5 + (thoughts % 3) * 0.2, 80.5, who.sp.walk * 1.5, 1.4);
+    };
+    b.run(3000, think, () => near(a, 45.5, 80.5, 1.6));
+    expect(near(a, 45.5, 80.5, 1.6)).toBe(true);
+    expect(e.trails.stats.asked).toBeGreaterThanOrEqual(1);
+    expect(b.problems).toEqual([]);
+  });
 });

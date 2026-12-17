@@ -35,6 +35,8 @@ export const TURN = 0.5;
 const SWEEP = [1, 2, 3, -1, -2, -3, 4];
 /** Seconds a goal that could not be reached by sight is remembered as needing a route. */
 const SHUT_FOR = 90;
+/** Blocks a goal given again may have moved and still be the goal the walker was making for. */
+const SAME_GOAL = 3;
 /** Route cells ahead of the next one that a walker may make straight for. */
 const LOOK = 3;
 /** Blocks walked along a route before looking at it again. */
@@ -281,18 +283,35 @@ function giveUp(e: Eco, a: Animal): void {
   a.nextThink = e.tick;
 }
 
-/** Give a walker a goal and a pace without setting it moving: `aim`, or the route it is waiting for, does that. */
+/**
+ * Give a walker a goal and a pace without setting it moving: `aim`, or the
+ * route it is waiting for, does that. Given much the same goal as it is
+ * already making for, as a follower is at every thought, it keeps its count of
+ * legs that brought it no nearer and the side it was going round by. Started
+ * afresh each time, a walker up a blind alley that points at its goal would go
+ * to the end and back for ever, and never reach the count at which it gives
+ * the straight way up and asks for a route.
+ */
 export function setGoal(e: Eco, a: Animal, gx: number, gz: number, speed: number, reach: number): void {
   const w = e.world;
-  a.gx = gx < 1.5 ? 1.5 : gx > w.sx - 1.5 ? w.sx - 1.5 : gx;
-  a.gz = gz < 1.5 ? 1.5 : gz > w.sz - 1.5 ? w.sz - 1.5 : gz;
+  const nx = gx < 1.5 ? 1.5 : gx > w.sx - 1.5 ? w.sx - 1.5 : gx;
+  const nz = gz < 1.5 ? 1.5 : gz > w.sz - 1.5 ? w.sz - 1.5 : gz;
+  const shift = a.hasGoal && !a.arrived && !a.failed ? Math.hypot(nx - a.gx, nz - a.gz) : Infinity;
+  if (shift < SAME_GOAL) {
+    // It is not held to account for the goal having moved away from it.
+    const away = Math.hypot(nx - a.x, nz - a.z) - Math.hypot(a.gx - a.x, a.gz - a.z);
+    if (away > 0) a.best += away;
+  } else {
+    a.side = 0;
+    a.stuck = 0;
+    a.best = Infinity;
+  }
+  a.gx = nx;
+  a.gz = nz;
   a.reach = reach;
   a.hasGoal = true;
   a.arrived = false;
   a.failed = false;
-  a.side = 0;
-  a.stuck = 0;
-  a.best = Infinity;
   a.strict = 0;
   setPace(a, speed);
 }
