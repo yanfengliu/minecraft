@@ -3,6 +3,7 @@ import type { EntityKind, EntityView } from '../api';
 import { DAY_SECONDS } from '../clock';
 import { FIXTURE } from './fixture';
 import { WILD_KINDS } from './species';
+import { isAdult } from './population';
 import { NO_ANIMALS, makeRig } from './testkit';
 import type { Animal } from './types';
 
@@ -81,6 +82,52 @@ describe('finding and taking game', () => {
       }
       expect(findAnimal(a.x, a.z, 40, ['deer', 'boar'])).toBe(nearest);
     }
+  });
+
+  it('nor one that is weaned and not yet grown', () => {
+    const rig = makeRig({ ...only({ deer: 12, boar: 8 }), startDay: 0 });
+    // Into the second week of summer: the spring's young have left their mothers' heels and are half their size.
+    rig.days(12.2);
+    const { findAnimal } = rig.eco.wildlife;
+    const now = rig.clock.time;
+    const game = rig.living().map((v) => v as unknown as Animal);
+    const half = game.filter((a) => a.mother === null && !isAdult(a, now));
+    expect(half.length).toBeGreaterThan(3);
+    const fair = game.filter((a) => a.young === 0 && isAdult(a, now));
+    expect(fair.length).toBeGreaterThan(3);
+    for (const a of half) {
+      const got = findAnimal(a.x, a.z, 60, ['deer', 'boar']);
+      expect(got).not.toBe(a);
+      if (got) expect(fair.includes(got as unknown as Animal)).toBe(true);
+    }
+    // Asked for from everywhere at once, what is shown is always one of the grown.
+    for (let x = 20; x < 256; x += 40) {
+      for (let z = 20; z < 256; z += 40) {
+        const got = findAnimal(x, z, 80, ['deer', 'boar']);
+        if (got) expect(fair.includes(got as unknown as Animal)).toBe(true);
+      }
+    }
+  });
+
+  it('a kind is judged scarce by its grown animals: a spring of young does not make it plentiful', () => {
+    const rig = makeRig({ ...only({ deer: 12 }), startDay: 0 });
+    rig.days(4.2);
+    const { findAnimal, harvest } = rig.eco.wildlife;
+    const cap = rig.row('deer').cap;
+    const grown = (): Animal[] => rig.living('deer').map((v) => v as unknown as Animal).filter((a) => isAdult(a, rig.clock.time));
+    expect(grown().length).toBe(12);
+    const fawns = rig.count('deer') - 12;
+    expect(fawns).toBeGreaterThanOrEqual(4);
+    let taken = 0;
+    for (let v = findAnimal(128, 128, 400, ['deer']); v; v = findAnimal(128, 128, 400, ['deer'])) {
+      expect(harvest(v.id)).not.toBeNull();
+      expect(++taken).toBeLessThan(12);
+    }
+    // The hunter stopped at two fifths of what the country carries, counted in grown deer. Counting the fawns
+    // there were still deer enough for the old rule, and a stag or a doe without a fawn still there to be shown.
+    expect(grown().length).toBe(Math.ceil(0.4 * cap) - 1);
+    expect(rig.count('deer')).toBeGreaterThanOrEqual(Math.ceil(0.4 * cap));
+    expect(grown().some((a) => a.young === 0)).toBe(true);
   });
 
   it('a kind that has grown scarce is left alone, and the others are still hunted', () => {

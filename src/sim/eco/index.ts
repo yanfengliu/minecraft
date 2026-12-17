@@ -22,7 +22,7 @@ import { inspectAnimal } from './inspect';
 import { advance } from './movers';
 import type { Answer } from './trails';
 import { routeAnswered } from './travel';
-import { bury, kill } from './population';
+import { bury, isAdult, kill } from './population';
 import { type Populations, arrivals, seed } from './seeding';
 import {
   BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_FLOCK, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, KIND_COUNT, RABBIT,
@@ -118,7 +118,12 @@ const CLOCK_SET = 5;
 const SHOT_LIES = 240;
 /** Seconds a body the hunter has taken is still seen before it is gone. */
 const CARRIED_OFF = 4;
-/** A hunter leaves alone a kind of animal that has fallen below this share of what the country carries. */
+/**
+ * A hunter leaves alone a kind of animal whose grown number has fallen below
+ * this share of what the country carries. The young are not counted: a spring
+ * litter made a thin sounder look plentiful, and the hunter then took the
+ * boars and sows it was born to.
+ */
 const SCARCE = 0.4;
 
 export class EcoSim {
@@ -149,11 +154,19 @@ export class EcoSim {
 
     this.wildlife = {
       findAnimal: (x, z, radius, kinds) => {
-        let mask = 0;
+        let asked = 0;
         for (const kind of kinds) {
           const k = kindIndex(kind);
-          // A kind that has grown scarce is left to recover.
-          if (k >= 0 && (e.count[k] as number) >= SCARCE * (e.cap[k] as number)) mask |= 1 << k;
+          if (k >= 0) asked |= 1 << k;
+        }
+        if (asked === 0) return null;
+        const now = e.now;
+        const grown = new Int32Array(KIND_COUNT);
+        for (const a of e.animals) if (a.alive && asked & (1 << a.sp.index) && isAdult(a, now)) grown[a.sp.index]++;
+        // A kind that has grown scarce is left to recover.
+        let mask = 0;
+        for (let k = 0; k < KIND_COUNT; k++) {
+          if (asked & (1 << k) && (grown[k] as number) >= SCARCE * (e.cap[k] as number)) mask |= 1 << k;
         }
         if (mask === 0) return null;
         const n = e.hash.collect(x, z, radius, mask, e.found);
@@ -161,9 +174,9 @@ export class EcoSim {
         let bestD = Infinity;
         for (let i = 0; i < n; i++) {
           const a = e.found[i] as Animal;
-          // Not a rabbit down its burrow (the hunter cannot reach what is underground), and neither the young
-          // nor a mother with young at heel.
-          if (a.state === ST_HIDE || a.mother !== null || a.young > 0) continue;
+          // Not a rabbit down its burrow (the hunter cannot reach what is underground), and neither the young,
+          // at heel or half grown, nor a mother with young at heel.
+          if (a.state === ST_HIDE || a.young > 0 || !isAdult(a, now)) continue;
           const d = (a.x - x) * (a.x - x) + (a.z - z) * (a.z - z);
           if (d < bestD) {
             bestD = d;
