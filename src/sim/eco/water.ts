@@ -4,6 +4,7 @@
 // body's stock: a number that regrows logistically toward what the water can
 // carry, and that fishing (and gulls) draw down.
 
+import { TAU } from '../../core/math';
 import { WATER_SOURCE } from '../../world/blocks';
 import { forage, wait } from './brain';
 import { STRIDE, type WaterBody } from './habitat';
@@ -50,6 +51,19 @@ const FISH_IDLE = 150;
 // -----------------------------------------------------------------------------
 // Ducks on the water
 // -----------------------------------------------------------------------------
+
+/** How far a feeding duck paddles from one place to the next, in blocks. */
+const STROKE_MIN = 2;
+const STROKE_MAX = 5;
+/** A duck farther than this from where its raft is feeding works its way back to the rest. */
+const KEEP = 14;
+
+/** True when (x, z) is on this water. */
+function onBody(e: Eco, body: WaterBody, x: number, z: number): boolean {
+  if (x < 0 || z < 0 || x >= e.world.sx || z >= e.world.sz) return false;
+  const h = e.habitat;
+  return h.bodyOf[Math.floor(z / STRIDE) * h.hx + Math.floor(x / STRIDE)] === body.id;
+}
 
 export function thinkDuck(e: Eco, a: Animal, g: Group): void {
   const sp = a.sp;
@@ -137,18 +151,27 @@ export function thinkDuck(e: Eco, a: Animal, g: Group): void {
     wait(e, a, a.until - now);
     return;
   }
-  // Somewhere new on the water: a short paddle, keeping with the rest of the raft.
+  // Somewhere new on the water, a few strokes off. It feeds only while it is up-ended, so the paddle between
+  // must be short whatever the width of the water: a duck that made for the nearest of a few places picked
+  // anywhere on it spent most of a winter's day on wide water paddling, and starved where one on a pond fed.
+  // Among the raft any place will do; one that has drifted from the rest takes the place that brings it nearest.
   let tx = a.x;
   let tz = a.z;
   let best = Infinity;
-  for (let t = 0; t < 5; t++) {
-    e.habitat.pointIn(body, e.rng, e.spot);
-    const far = (e.spot.x - g.ax) * (e.spot.x - g.ax) + (e.spot.z - g.az) * (e.spot.z - g.az) > 196;
-    const d = (e.spot.x - a.x) * (e.spot.x - a.x) + (e.spot.z - a.z) * (e.spot.z - a.z) + (far ? 400 : 0);
-    if (d < 2 || d >= best) continue;
-    best = d;
-    tx = e.spot.x;
-    tz = e.spot.z;
+  const astray = (a.x - g.ax) * (a.x - g.ax) + (a.z - g.az) * (a.z - g.az) > KEEP * KEEP;
+  for (let t = 0; t < 8; t++) {
+    const ang = e.rng.range(0, TAU);
+    const r = e.rng.range(STROKE_MIN, STROKE_MAX);
+    const x = a.x + Math.sin(ang) * r;
+    const z = a.z + Math.cos(ang) * r;
+    if (!onBody(e, body, x, z)) continue;
+    const d = (x - g.ax) * (x - g.ax) + (z - g.az) * (z - g.az);
+    const score = astray || d > KEEP * KEEP ? d : 0;
+    if (score >= best) continue;
+    best = score;
+    tx = x;
+    tz = z;
+    if (score === 0) break;
   }
   a.state = ST_SWIM;
   a.why = WHY_HABIT;

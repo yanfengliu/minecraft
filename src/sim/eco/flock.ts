@@ -197,7 +197,9 @@ export function updateFlock(e: Eco, g: Group): void {
     case FM_DEPART:
       return;
     case FM_ROOST:
-      if (act !== ACT_SLEEP && !e.raining) nextActivity(e, g);
+      // Rain keeps the birds of the woods at their roost. Not the birds of the water, which feed in it as they do
+      // through the day: a wet spell would otherwise cost them every meal until it cleared.
+      if (act !== ACT_SLEEP && (!e.raining || k === DUCK || k === GULL)) nextActivity(e, g);
       break;
     case FM_TRANSIT:
     case FM_WHEEL: {
