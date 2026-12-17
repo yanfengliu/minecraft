@@ -50,6 +50,8 @@ export const ST_DABBLE = 18;
 /** A rabbit in its burrow, or a squirrel up its tree. */
 export const ST_HIDE = 19;
 export const ST_DEAD = 20;
+/** Asleep for the winter in its den. */
+export const ST_DEN = 21;
 
 // --- why -----------------------------------------------------------------------
 export const WHY_NONE = 0;
@@ -68,6 +70,8 @@ export const WHY_FED = 12;
 export const WHY_STARVING = 13;
 export const WHY_FLOCK = 14;
 export const WHY_SEASON = 15;
+export const WHY_WINTER = 16;
+export const WHY_FATTEN = 17;
 
 // --- how an animal died -----------------------------------------------------------
 export const DIED_AGE = 0;
@@ -264,6 +268,14 @@ export class Animal implements EntityView {
   carry = 0;
   /** When a hunting bird next looks round for quarry. */
   nextLook = 0;
+
+  // --- an animal that sleeps the winter ---
+  /** Fat laid on against the winter, 0..1: what it lives on in its den. */
+  fat = 0;
+  /** What it is out after: one of the FARE_ codes of bear.ts. */
+  fare = 0;
+  /** Mouthfuls or swipes in a row that have come to nothing, where it is feeding now. */
+  tries = 0;
 
   // --- flight ---
   /** Where it means to land. */

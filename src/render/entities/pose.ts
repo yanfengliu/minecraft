@@ -337,6 +337,26 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
     return;
   }
 
+  if (kind === 'bear' && anim === 'work') {
+    // Fishing at the water's edge: head down over the water, a forepaw raised and brought down.
+    r[HEAD] = 0.8;
+    r[LEG_FR] = -0.5 - Math.max(0, s(t * 4 + phase)) * 1.1;
+    r[LEG_FL] = 0.15;
+    return;
+  }
+  if (kind === 'bear' && (anim === 'sit' || anim === 'sleep')) {
+    // Folded down on its belly: asleep with its head low, or lying with it up and looking about, resting or roused in
+    // its den. Its folded legs are thick: it lies higher on them than other beasts do.
+    r[LEG_FL] = r[LEG_FR] = -1.45;
+    r[LEG_BL] = r[LEG_BR] = 1.45;
+    if (anim === 'sit') {
+      r[HEAD] = -0.2;
+      r[HEAD + 1] = s(t * 0.3 + phase) * 0.45;
+    } else r[HEAD] = 0.55;
+    out.lift = -legs * 0.68;
+    return;
+  }
+
   // Four legs.
   switch (anim) {
     case 'climb':

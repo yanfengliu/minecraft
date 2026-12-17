@@ -11,11 +11,12 @@ import { takeOff } from './birds';
 import { treeFoot } from './climbing';
 import { denSite } from './dens';
 import { nestTree } from './eyrie';
+import { lairSite } from './lair';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { addAnimal, addGroup } from './population';
 import {
-  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
+  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
   SPECIES, SQUIRREL, type Species, WILD_KINDS, WOLF, type WildKind,
 } from './species';
 import type { Eco } from './state';
@@ -26,6 +27,8 @@ import { addFish, stockWaters } from './water';
 
 export type Populations = Partial<Record<WildKind, number>>;
 
+/** Fat a bear has when it is first set down, by season: it is laid on in the summer and autumn and used up in the winter. */
+const FAT_BY_SEASON = [0.1, 0.25, 0.6, 0.55];
 /** Fewer than this many of a species cannot keep it going. */
 const VIABLE = 2;
 /** Days a species stays below that before others of its kind wander in. */
@@ -59,6 +62,9 @@ function carrying(e: Eco): number[] {
   // pair holds a wide country, and an island this size has room for two or so of each.
   if (meadow > 0.3 && wood > 0.1) out[HAWK] = clamp(Math.round((meadow + wood) / 10), 1, 2) * 2;
   if (meadow > 0.2 && wood > 0.2) out[OWL] = clamp(Math.round(wood / 5), 1, 2) * 2;
+  // A pair of bears to every ten hectares of wood, and two pairs at most: a bear needs a wide country, and an island
+  // this size has room for a pair.
+  if (wood > 0.3 && meadow > 0.3) out[BEAR] = clamp(Math.round(wood / 10), 1, 2) * 2;
   return out;
 }
 
@@ -234,7 +240,7 @@ function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): numbe
     e.habitat.pointIn(body, e.rng, home);
     // Herons roost in the trees by their water, not on it.
     if (k === HERON) roostBy(e, body, home);
-  } else if (!homeSite(e, sp, home)) return 0;
+  } else if (k === BEAR ? !lairSite(e, 0, 0, 0, 0, null, home) : !homeSite(e, sp, home)) return 0;
   // A fox digs in by its rabbits: the spot found is where it starts looking from.
   if (k === FOX) denSite(e, home.x, home.z, null, home);
   const g = addGroup(e, sp);
@@ -259,6 +265,8 @@ function populate(e: Eco, g: Group, n: number, y: number): void {
     const female = ((e.count[sp.index] as number) & 1) === 1;
     // In their prime: a world that began with the old would lose them all in its first year.
     const a = addAnimal(e, sp, g, e.rng.range(sp.mature, sp.lifespan * 0.6), female);
+    // One that sleeps the winter has laid on what the season so far would have let it.
+    if (sp.hibernates) a.fat = (FAT_BY_SEASON[e.season] as number) * e.rng.range(0.8, 1.2);
     if (sp.fly > 0) launch(e, a, g.hx, g.hz);
     else setDown(e, a, g.hx, y, g.hz, sp.index === RABBIT ? 5 : 6);
   }

@@ -13,6 +13,7 @@ import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD } from './country';
 // New kinds are added at the end: the order is the order they are stocked in, and so of the chance each draws.
 export const WILD_KINDS = [
   'deer', 'rabbit', 'boar', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl',
+  'bear',
 ] as const satisfies readonly EntityKind[];
 export type WildKind = (typeof WILD_KINDS)[number];
 export const KIND_COUNT = WILD_KINDS.length;
@@ -33,6 +34,7 @@ export const IBEX = 11;
 export const HERON = 12;
 export const HAWK = 13;
 export const OWL = 14;
+export const BEAR = 15;
 
 /** What a species is doing at this hour, by its daily habit. */
 export const ACT_FEED = 0;
@@ -48,6 +50,8 @@ export const GT_FLOCK = 4;
 export const GT_SCHOOL = 5;
 /** A pair of birds of prey holding a country round their nest tree. */
 export const GT_EYRIE = 6;
+/** A lone animal with a den of its own, which a mother shares with her young: the bear. */
+export const GT_LAIR = 7;
 
 // What a mouthful can be. A species' `diet` is a mask of these.
 export const FOOD_GRASS = 1;
@@ -117,6 +121,11 @@ export interface Species {
    * no hunter can hold it on the high ground: only below it is it prey.
    */
   crags: boolean;
+  /**
+   * Sleeps the winter through in its den, living on the fat it laid on in the
+   * autumn, and its young are born there.
+   */
+  hibernates: boolean;
   /** Bears its young in spring, summer, autumn, winter. The courting runs a gestation ahead of the births. */
   breed: readonly [boolean, boolean, boolean, boolean];
   litter: readonly [number, number];
@@ -148,8 +157,11 @@ export interface Species {
 
 const SPRING = [true, false, false, false] as const;
 const SPRING_SUMMER = [true, true, false, false] as const;
+const WINTER = [false, false, false, true] as const;
 /** What most kinds are not: a row names only what it is. */
-const PLAIN = { altitude: 0, mast: 0, supply: null, wet: false, pond: 0, climbs: false, crags: false, feeds: H_MEADOW, cover: H_WOOD } as const;
+const PLAIN = {
+  altitude: 0, mast: 0, supply: null, wet: false, pond: 0, climbs: false, crags: false, hibernates: false, feeds: H_MEADOW, cover: H_WOOD,
+} as const;
 const WOODLAND = [H_WOOD, H_MEADOW] as const;
 
 export const SPECIES: readonly Species[] = [
@@ -296,6 +308,19 @@ export const SPECIES: readonly Species[] = [
     diet: 0,
     breed: SPRING, litter: [1, 3], gestation: 3, rebreed: 24, fertility: 0.45, birthScale: 0.6, meat: 0, hide: 0,
     habit: [-1.5, 0.5, -0.5, 4, ACT_SLEEP, ACT_FEED], think: 10, capFactor: 1.5, capMin: 4, arrive: 2,
+  },
+  {
+    // The great omnivore of the woods: grass and herbs when it comes out in spring, berries and fish through the
+    // summer, mast and berries in the autumn, when it eats past its fill to lay on fat; then the winter asleep in
+    // a den dug into a bank, where the sow bears her cubs. It mates in summer, and a sow that goes into the winter
+    // too thin to feed cubs does not have them. `bite` is a mouthful of grass; its other foods are in bear.ts.
+    ...PLAIN, index: BEAR, kind: 'bear', label: 'Bear', male: 'Bear', female: 'She-bear', young: 'Cub', band: 'den',
+    groupType: GT_LAIR, groupMin: 1, groupMax: 4, groupSize: 1, apart: 70, home: [H_WOOD, H_HIGH],
+    walk: 1.2, run: 8, fly: 0, stamina: 30, flight: 24, wary: [0, 0],
+    lifespan: 200, mature: 42, wean: 36, hungerPerDay: 0.3, bite: 0.02, eatTime: 8,
+    diet: FOOD_GRASS | FOOD_FLOWER | FOOD_BERRY, mast: 0.5, hibernates: true,
+    breed: WINTER, litter: [1, 3], gestation: 11, rebreed: 40, fertility: 0.5, birthScale: 0.18, meat: 0, hide: 0,
+    habit: [-1.5, 4, -4, 1.5, ACT_REST, ACT_SLEEP], think: 12, capFactor: 1.5, capMin: 4, arrive: 2,
   },
 ];
 

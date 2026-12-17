@@ -185,6 +185,19 @@ export function animalModel(kind: EntityKind, look: number, male = (look & 1) ==
       eyes(q.parts, q.headPart, 2, 1.4, 3);
       return { parts: q.parts, palette, height: q.top };
     }
+    case 'bear': {
+      // Heavy and low-headed, with a hump of muscle over the shoulders, thick legs, a short pale muzzle and small round ears.
+      // Mid browns, the legs darker: in the shade of a wood a darker coat read as black.
+      const palette = [srgb(pick(['#76523a', '#86603e', '#644632', '#8a6646'], look, 1)), srgb('#4a3524'), srgb('#a4865f'), srgb('#15120f')];
+      const q = quadruped({ body: [11, 11, 21], legs: [3.6, 8, 4], head: [7, 6.4, 6.5], neck: [-4, 1], tail: [2, 2, 1.5] }, 0, 1, 0, 0);
+      onPart(q.parts, q.parts[0] as Part, 10, 3, 7, 0, 6.4, 5.5, 0);
+      onPart(q.parts, q.headPart, 4, 3.4, 3.6, 0, -1.2, 4.6, 2);
+      onPart(q.parts, q.headPart, 1.6, 1, 1, 0, -0.2, 6.5, 3);
+      onPart(q.parts, q.headPart, 2, 2, 1.2, -2.8, 3.6, -1.2, 0);
+      onPart(q.parts, q.headPart, 2, 2, 1.2, 2.8, 3.6, -1.2, 0);
+      eyes(q.parts, q.headPart, 2.2, 1, 3);
+      return { parts: q.parts, palette, height: q.top + 2 };
+    }
     case 'songbird':
       return bird(look, [2.4, 2.4, 3.6], 3, ['#b5562a', '#3e6fb0', '#d9b23a', '#6b5a48', '#8aa04a'], '#3a3028', '#5a4a3a');
     case 'crow':

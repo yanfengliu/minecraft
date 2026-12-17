@@ -4,13 +4,14 @@
 
 import type { InspectInfo } from '../api';
 import { DAY_SECONDS, DAYS_PER_SEASON, DAYS_PER_YEAR } from '../clock';
-import { FISH, GT_EYRIE, GT_SOLO, HERON, OWL } from './species';
+import { FARE_BERRY, FARE_FISH, FARE_GRASS, FARE_MAST } from './bearfood';
+import { FISH, GT_EYRIE, GT_LAIR, GT_SOLO, HERON, OWL } from './species';
 import type { Eco } from './state';
 import {
-  type Animal, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT, ST_IDLE,
-  ST_PERCH, ST_REST, ST_ROOST, ST_SEEK, ST_SLEEP, ST_STALK, ST_SWIM, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY,
-  WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER, WHY_NIGHT, WHY_PERSON, WHY_PREDATOR, WHY_RAIN, WHY_SEASON,
-  WHY_STARVING, WHY_TIRED,
+  type Animal, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_DEN, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT,
+  ST_IDLE, ST_PERCH, ST_REST, ST_ROOST, ST_SEEK, ST_SLEEP, ST_STALK, ST_SWIM, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY,
+  WHY_FATTEN, WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER, WHY_NIGHT, WHY_PERSON, WHY_PREDATOR, WHY_RAIN, WHY_SEASON,
+  WHY_STARVING, WHY_TIRED, WHY_WINTER,
 } from './types';
 
 const DOING: Record<number, string> = {
@@ -35,6 +36,7 @@ const DOING: Record<number, string> = {
   [ST_DABBLE]: 'Dabbling',
   [ST_HIDE]: 'Down its burrow',
   [ST_DEAD]: 'Dead',
+  [ST_DEN]: 'Asleep in its den for the winter',
 };
 
 const WHY: Record<number, string> = {
@@ -53,7 +55,25 @@ const WHY: Record<number, string> = {
   [WHY_STARVING]: 'It is starving.',
   [WHY_FLOCK]: 'The flock is moving.',
   [WHY_SEASON]: 'The season is turning.',
+  [WHY_WINTER]: 'It sleeps the winter through.',
+  [WHY_FATTEN]: 'It is laying on fat for the winter.',
 };
+
+/** What a bear is about, by what it is out after. */
+function bearDoing(a: Animal): string | undefined {
+  switch (a.state) {
+    case ST_DEN:
+      return a.anim === 'sit' ? 'Roused in its den' : undefined;
+    case ST_HUNT:
+      return 'Fishing';
+    case ST_EAT:
+      return a.fare === FARE_FISH ? 'Eating a fish' : a.fare === FARE_BERRY ? 'Stripping a berry bush' : a.fare === FARE_MAST ? 'Rooting for mast' : 'Grazing';
+    case ST_SEEK:
+      return a.fare === FARE_FISH ? 'Going to the water to fish' : a.fare === FARE_BERRY ? 'Making for a berry bush' : a.fare === FARE_MAST ? 'Going into the wood for mast' : a.fare === FARE_GRASS ? 'Looking for grass' : undefined;
+    default:
+      return undefined;
+  }
+}
 
 /** What a hawk or an owl is about, where the general words would be wrong for a bird of prey. */
 function raptorDoing(a: Animal): string | undefined {
@@ -99,13 +119,14 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   if (sp.index === HERON && a.state === ST_HUNT) doing = 'Watching the water';
   if (sp.index === HERON && a.state === ST_EAT) doing = 'Striking at a fish';
   if (sp.groupType === GT_EYRIE) doing = raptorDoing(a) ?? doing;
+  if (sp.groupType === GT_LAIR) doing = bearDoing(a) ?? doing;
   lines.push(`${doing}.`);
   const why = a.alive ? WHY[a.why] : undefined;
   if (why) lines.push(why);
 
   if (a.alive) {
     const n = a.group.members.length;
-    if (sp.groupType === GT_SOLO) lines.push(n > 1 ? `Shares its den with ${n - 1} young.` : 'Lives alone.');
+    if (sp.groupType === GT_SOLO || sp.groupType === GT_LAIR) lines.push(n > 1 ? `Shares its den with ${n - 1} young.` : 'Lives alone.');
     else if (sp.groupType === GT_EYRIE) {
       const mate = a.group.members.some((m) => m !== a && !m.mother && m.female !== a.female && (e.now - m.born) / DAY_SECONDS >= sp.mature);
       if (a.mother) lines.push('Fed at the nest.');
@@ -126,6 +147,7 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
       { label: 'Energy', value: a.energy },
       { label: 'Health', value: a.alive ? a.health : 0 },
       { label: 'Age', value: Math.min(1, (e.now - a.born) / a.lifespan) },
+      ...(sp.hibernates ? [{ label: 'Fat', value: a.fat }] : []),
     ],
   };
 }

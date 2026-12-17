@@ -8,7 +8,7 @@ import { halt } from './motion';
 import { FISH, GT_BAND, GT_WARREN, type Species, bit } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
-import { Animal, CAUSES, DIED_AGE, Group, MODE_FLY, MODE_STILL, ST_COURT, ST_DEAD, ST_FLEE, ST_HIDE, WHY_BREED } from './types';
+import { Animal, CAUSES, DIED_AGE, Group, MODE_FLY, MODE_STILL, ST_COURT, ST_DEAD, ST_DEN, ST_FLEE, ST_HIDE, WHY_BREED } from './types';
 
 /** Seconds a body lies where it fell when nothing is eating it. */
 const CARCASS = 30;
@@ -373,6 +373,10 @@ export function birth(e: Eco, mother: Animal): Animal[] {
       // Born below ground, and not seen until they come up with her.
       c.state = ST_HIDE;
       c.hidden = true;
+    } else if (mother.state === ST_DEN) {
+      // Born in the den in the winter, and asleep there with her until the spring.
+      c.state = ST_DEN;
+      c.anim = 'sleep';
     }
     e.hash.insert(c);
     out.push(c);

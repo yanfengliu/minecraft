@@ -326,7 +326,7 @@ describe('the inspector, the census and the history', () => {
     rig.days(0.3);
     const labels: Record<string, string> = {
       deer: 'Deer', rabbit: 'Rabbit', boar: 'Wild boar', fox: 'Fox', wolf: 'Wolf', songbird: 'Songbird', crow: 'Crow', gull: 'Gull', duck: 'Duck', fish: 'Fish',
-      squirrel: 'Squirrel', ibex: 'Ibex', heron: 'Heron', hawk: 'Hawk', owl: 'Owl',
+      squirrel: 'Squirrel', ibex: 'Ibex', heron: 'Heron', hawk: 'Hawk', owl: 'Owl', bear: 'Bear',
     };
     let reasons = 0;
     for (const v of rig.living()) {
@@ -337,7 +337,8 @@ describe('the inspector, the census and the history', () => {
       expect(info.lines.length).toBeGreaterThanOrEqual(2);
       expect(info.lines[0]).toMatch(/^[A-Z].*\.$/);
       if (/^(It|Someone|A hunter|This|The)/.test(info.lines[1] ?? '')) reasons++;
-      expect(info.bars.map((b) => b.label)).toEqual(['Fed', 'Energy', 'Health', 'Age']);
+      // An animal that sleeps the winter shows the fat it lays on for it.
+      expect(info.bars.map((b) => b.label)).toEqual(['Fed', 'Energy', 'Health', 'Age', ...(v.kind === 'bear' ? ['Fat'] : [])]);
       for (const b of info.bars) {
         expect(b.value).toBeGreaterThanOrEqual(0);
         expect(b.value).toBeLessThanOrEqual(1);

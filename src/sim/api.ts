@@ -16,7 +16,7 @@ import type { WeatherView } from './weather';
 
 export const ENTITY_KINDS = [
   'villager', 'child', 'sheep', 'cow', 'chicken', 'deer', 'rabbit', 'fox', 'wolf', 'boar',
-  'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl',
+  'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl', 'bear',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 

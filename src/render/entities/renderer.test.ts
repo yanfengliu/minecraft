@@ -291,12 +291,48 @@ describe('the creature renderer', () => {
     }
   });
 
+  it('draws a bear as itself, on its feet, with a forepaw raised to fish and its head up when it lies roused', () => {
+    const parts = animalModel('bear', 1).parts;
+    const body = parts.findIndex((p) => p.channel === 'body');
+    const head = parts.findIndex((p) => p.channel === 'head');
+    const paw = parts.findIndex((p) => p.channel === 'legFR');
+    const bulk = (p: { w: number; h: number; d: number }): number => p.w * p.h * p.d;
+    // Its own model, not another beast's: the bulkiest body of any four-legged kind.
+    for (const kind of ['boar', 'deer', 'wolf', 'sheep', 'cow'] as const) {
+      const other = animalModel(kind, 1).parts.find((p) => p.channel === 'body')!;
+      expect(bulk(parts[body]!), kind).toBeGreaterThan(bulk(other) * 1.3);
+    }
+    const ground = AT.y;
+    const lowest = (boxes: Box[]): number => Math.min(...boxes.map((b) => b.low));
+    // Whatever it is doing, nothing of it is sunk in the ground; standing, its feet are on it.
+    for (const anim of ['idle', 'walk', 'run', 'eat', 'sleep', 'sit', 'work', 'dead'] as const) {
+      for (const t of [0, 0.3, 0.7]) expect(lowest(animal('bear', 1, anim, t)), `${anim} at ${t}`).toBeGreaterThan(ground - 0.04);
+    }
+    expect(lowest(animal('bear', 1, 'idle'))).toBeLessThan(ground + 0.02);
+    // Fishing, a forepaw goes up and comes down again, and its head is low over the water.
+    let up = 0;
+    let down = Infinity;
+    for (let t = 0; t < 2; t += 0.05) {
+      const b = animal('bear', 1, 'work', t)[paw]!;
+      up = Math.max(up, b.low - ground);
+      down = Math.min(down, b.low - ground);
+    }
+    expect(up).toBeGreaterThan(0.15);
+    expect(down).toBeLessThan(0.1);
+    const idle = animal('bear', 1, 'idle');
+    expect(animal('bear', 1, 'work')[head]!.y).toBeLessThan(idle[head]!.y - 0.05);
+    // Lying roused, its belly is down on its folded legs, far lower than standing, and its head up, higher than asleep.
+    const sit = animal('bear', 1, 'sit');
+    expect(sit[body]!.low - ground).toBeLessThan((idle[body]!.low - ground) * 0.4);
+    expect(sit[head]!.y).toBeGreaterThan(animal('bear', 1, 'sleep')[head]!.y + 0.05);
+  });
+
   it('lays no creature that lives on the ground into it, whatever it is doing, dead ones on their side included', () => {
     // A carcass was rolled onto its side about its feet and lifted a fixed hand's breadth, which left the bigger
     // beasts half in the ground. (Hawks and owls are left out of the poses they hold on a perch, whose tails hang
     // below their feet; a fish is always in water.)
     const grounded: Record<string, readonly AnimState[]> = {
-      sheep: [], cow: [], deer: [], rabbit: [], fox: [], wolf: [], boar: [], squirrel: [], ibex: [],
+      sheep: [], cow: [], deer: [], rabbit: [], fox: [], wolf: [], boar: [], squirrel: [], ibex: [], bear: ['sit', 'work'],
       chicken: [], songbird: [], crow: [], gull: [], duck: [], heron: [],
     };
     for (const [kind, own] of Object.entries(grounded)) {

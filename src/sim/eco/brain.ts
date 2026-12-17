@@ -12,8 +12,8 @@ import type { Eco } from './state';
 import { FOOD } from './terrain';
 import { SHY_FOR, pursue } from './travel';
 import {
-  type Animal, DIED_AGE, DIED_HUNGER, type Group, MODE_FLY, MODE_STILL, MODE_WALK, ST_FLEE, ST_FOLLOW, ST_HIDE, ST_REST,
-  ST_ROOST, ST_SLEEP, WHY_MOTHER, WHY_PERSON, WHY_PREDATOR,
+  type Animal, DIED_AGE, DIED_HUNGER, type Group, MODE_FLY, MODE_STILL, MODE_WALK, ST_DEN, ST_FLEE, ST_FOLLOW, ST_HIDE,
+  ST_REST, ST_ROOST, ST_SLEEP, WHY_MOTHER, WHY_PERSON, WHY_PREDATOR,
 } from './types';
 
 /**
@@ -24,6 +24,12 @@ import {
 const STARVE_DAYS = 3;
 /** Days of eating well to mend from the brink. */
 const MEND_DAYS = 4;
+/**
+ * How fast an animal asleep for the winter uses itself up, against one awake:
+ * fat worth a day and a half of its waking wants sees a bear through the seven
+ * days of winter without going hungry.
+ */
+export const DEN_PACE = 0.2;
 /**
  * Hunger a bush of berries takes off, relative to a mouthful of grass, and at
  * most: never more than about a third of what the animal needs in a day, so
@@ -81,7 +87,13 @@ export function needs(e: Eco, a: Animal): boolean {
   const sp = a.sp;
   const asleep = a.state === ST_SLEEP || a.state === ST_ROOST || a.state === ST_HIDE;
 
-  a.hunger += ((sp.hungerPerDay * dt) / DAY_SECONDS) * (asleep ? 0.6 : 1);
+  if (a.state === ST_DEN) {
+    // Asleep for the winter its body turns over slowly, and what it does need comes off its fat while it has any.
+    const want = ((sp.hungerPerDay * dt) / DAY_SECONDS) * DEN_PACE;
+    const burn = Math.min(a.fat, want);
+    a.fat -= burn;
+    a.hunger += want - burn;
+  } else a.hunger += ((sp.hungerPerDay * dt) / DAY_SECONDS) * (asleep ? 0.6 : 1);
   if (a.mother) suckle(a, a.mother, dt);
   if (a.hunger >= 1) {
     a.hunger = 1;
@@ -110,8 +122,9 @@ export function needs(e: Eco, a: Animal): boolean {
     if (a.mother.alive) a.mother.young--;
     a.mother = null;
   }
-  // Not on the wing: the young start where their mother is.
-  if (a.dueAt !== 0 && now >= a.dueAt && a.mode !== MODE_FLY) birth(e, a);
+  // Not on the wing: the young start where their mother is. An animal that sleeps the winter has hers in the den or
+  // not at all (thinkBear gives up a litter she is still carrying a day after it was due).
+  if (a.dueAt !== 0 && now >= a.dueAt && a.mode !== MODE_FLY && (a.state === ST_DEN || !sp.hibernates)) birth(e, a);
   return true;
 }
 
@@ -122,7 +135,11 @@ function suckle(a: Animal, m: Animal, dt: number): void {
   if (dx * dx + dz * dz > 64 || m.hunger > 0.9) return;
   const milk = Math.min(a.hunger, ((a.sp.hungerPerDay * dt) / DAY_SECONDS) * 3);
   a.hunger -= milk;
-  m.hunger = Math.min(1, m.hunger + milk * 0.5);
+  // A mother asleep for the winter feeds her young from her fat.
+  const cost = milk * 0.5;
+  const fromFat = m.state === ST_DEN ? Math.min(m.fat, cost) : 0;
+  m.fat -= fromFat;
+  m.hunger = Math.min(1, m.hunger + cost - fromFat);
 }
 
 /** How fast an animal can go relative to a fit adult: the young, the old, the starving and the spent are slower. */
@@ -247,7 +264,7 @@ export function fleeFrom(e: Eco, a: Animal, fx: number, fz: number, why: number)
 }
 
 /** True while the food in this cell is being left alone because something could not get to it. */
-function passedOver(e: Eco, x: number, y: number, z: number): boolean {
+export function passedOver(e: Eco, x: number, y: number, z: number): boolean {
   if (e.outOfReach.size === 0) return false;
   const until = e.outOfReach.get((y * e.world.sz + z) * e.world.sx + x);
   return until !== undefined && until > e.now;

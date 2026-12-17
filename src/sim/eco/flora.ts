@@ -328,8 +328,11 @@ export class Flora {
     this.ripe.delete(this.key(x, y, z));
   }
 
-  /** The ripe bush nearest to a point within `radius`, written to `out` as its cell. False when none is known. */
-  ripeNear(x: number, z: number, radius: number, out: { x: number; y: number; z: number }): boolean {
+  /**
+   * The ripe bush nearest to a point within `radius`, written to `out` as its
+   * cell, of those `fit` accepts. False when none is known.
+   */
+  ripeNear(x: number, z: number, radius: number, out: { x: number; y: number; z: number }, fit?: (x: number, y: number, z: number) => boolean): boolean {
     const w = this.world;
     let best = radius * radius;
     let found = false;
@@ -345,6 +348,7 @@ export class Flora {
         this.ripe.delete(key);
         continue;
       }
+      if (fit && !fit(bx, by, bz)) continue;
       best = d;
       out.x = bx;
       out.y = by;

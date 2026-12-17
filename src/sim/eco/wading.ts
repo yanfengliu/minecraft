@@ -176,8 +176,8 @@ function beside(e: Eco, body: WaterBody, x: number, z: number): boolean {
   return false;
 }
 
-/** Turn a standing heron to face the water beside it, if there is any. */
-function faceWater(e: Eco, a: Animal): void {
+/** Turn an animal standing at the water's edge to face the water beside it, if there is any. */
+export function faceWater(e: Eco, a: Animal): void {
   const w = e.world;
   for (let r = 1; r <= 2; r++) {
     for (let dz = -r; dz <= r; dz++) {

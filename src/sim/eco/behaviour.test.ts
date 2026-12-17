@@ -10,7 +10,9 @@ import { airFloor } from './terrain';
 import { NO_ANIMALS, type Rig, makeRig, makeView, misplaced } from './testkit';
 import { type Animal, MODE_PADDLE } from './types';
 
-const WILD_ANIMS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend']);
+const WILD_ANIMS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend', 'sit', 'work']);
+/** Poses only the bear has: lying with its head up, and a forepaw raised over the water when it fishes. */
+const BEAR_ANIMS = new Set(['sit', 'work']);
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
 });
@@ -60,6 +62,7 @@ describe('what the renderer is given', () => {
         if (v.id < 100000) problems.push(`id ${v.id} is in the village's range`);
         if (!(WILD_KINDS as readonly string[]).includes(v.kind)) problems.push(`#${v.id} has kind ${v.kind}`);
         if (!WILD_ANIMS.has(v.anim) || !(ANIM_STATES as readonly string[]).includes(v.anim)) problems.push(`${v.kind} has anim ${v.anim}`);
+        if (BEAR_ANIMS.has(v.anim) && v.kind !== 'bear') problems.push(`${v.kind} has the bear's anim ${v.anim}`);
         if (!(v.scale > 0.3 && v.scale <= 1.07)) problems.push(`${v.kind} has scale ${v.scale}`);
         if (!(v.yaw >= -Math.PI - 1e-9 && v.yaw <= Math.PI + 1e-9)) problems.push(`${v.kind} has yaw ${v.yaw}`);
         if (!Number.isFinite(v.animTime) || v.held !== -1 || v.role !== 0 || v.bubble !== '') problems.push(`${v.kind} has odd fields`);
