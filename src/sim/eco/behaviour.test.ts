@@ -163,10 +163,12 @@ describe('daily habits', () => {
     untilHour(rig, 13);
     const noon = rig.living('deer');
     // Where a herd lies up is one choice made for all fifteen of them, so one world says little about it:
-    // from world to world the share in the wood at this hour runs from a half to all. Over six worlds.
+    // from world to world the share in the wood at this hour runs from a quarter to all. Six worlds were too
+    // few to judge it by: a change to where foxes dig their dens, which no deer knows of, moved the worlds'
+    // dice and took the six from over 0.7 to 0.69. Over twenty-four it is 0.78.
     let inside = 0;
     let herd = 0;
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 24; seed++) {
       const other = makeRig({ ...only({ deer: 15, rabbit: 40, fox: 4, songbird: 24, fish: 30, duck: 8 }), seed, startDay: 8, weather: 'clear' });
       const there = new Habitat(other.world, []);
       untilHour(other, 13);
@@ -175,7 +177,7 @@ describe('daily habits', () => {
         if (there.share(H_WOOD, v.x, v.z) > 0.15) inside++;
       }
     }
-    expect(herd).toBe(90);
+    expect(herd).toBe(360);
     expect(inside / herd).toBeGreaterThan(0.7);
     expect(share(noon, resting)).toBeGreaterThan(0.7);
     expect(share(noon, (v) => why(rig, v) === 'It lies up through the day.')).toBeGreaterThan(0.6);

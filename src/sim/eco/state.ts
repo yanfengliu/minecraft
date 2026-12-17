@@ -85,6 +85,8 @@ export class Eco {
   readonly kills = new Int32Array(KIND_COUNT);
   /** Farm animals taken by each species. */
   readonly raids = new Int32Array(KIND_COUNT);
+  /** Homes given up for better ones, by species: a fox den the rabbits have gone from. */
+  readonly moved = new Int32Array(KIND_COUNT);
 
   // --- the forest floor's larder, which the boar root through ---
   mast = 0;

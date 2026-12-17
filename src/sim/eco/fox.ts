@@ -4,10 +4,15 @@
 // whether that comes off depends on whether the rabbit looked up in time. On a
 // dark night with an empty belly it will slip into the village after hens.
 // It goes hungry when rabbits are scarce and starves when there are none.
+//
+// A fox lives where its rabbits are. Its den is dug within easy reach of a
+// warren, it hunts the warrens round its den and no others, and a den that
+// the rabbits have gone from is given up for one near a warren that few
+// other foxes live off: that is what spreads the foxes over the country.
 
 import type { EntityKind } from '../api';
 import { alarmGroup, eatFood, findFood, fleeFrom, runSpeed, scare, vigour, wait } from './brain';
-import { H_MEADOW, H_WOOD } from './habitat';
+import { H_MEADOW, H_WOOD, type Spot } from './habitat';
 import { RAID_REACH, STRIKE, denRest, denYoung, mealOf, scatter } from './hunting';
 import { footingOk, halt, unstick, walkTo } from './motion';
 import { addGroup, closeGroup, conceive, isAdult, kill, readyFemale, readyMale } from './population';
@@ -35,6 +40,19 @@ const POUNCE = 3.2;
 const WORTH_STALKING = 3;
 /** How far off a fox notices a rabbit. */
 const FOX_SENSE = 22;
+/** How far from its den a fox goes after rabbits. */
+const HUNT_RANGE = 150;
+/** A den with no warren worth stalking this near is given up. */
+const DEN_REACH = 110;
+/** How far from the warren it lives off a den is dug: not on top of it, and a short walk away. */
+const DEN_NEAR = 24;
+const DEN_FAR = 60;
+/** Dens are dug at least this far apart. */
+const DENS_APART = 40;
+/** How far a fox will move to find rabbits. */
+const MOVE_FAR = 360;
+/** Scratch for a den site under consideration. */
+const SITE: Spot = { x: 0, y: 0, z: 0 };
 
 export function thinkFox(e: Eco, a: Animal): void {
   const sp = a.sp;
@@ -265,16 +283,19 @@ function nibble(e: Eco, a: Animal): void {
   wait(e, a, 3);
 }
 
-/** Choose where a lone fox goes to look for rabbits: near a warren with rabbits in it, nearer ones more often. */
+/** Choose where a lone fox goes to look for rabbits: near a warren of its own country with rabbits in it, nearer ones more often. */
 function huntingGround(e: Eco, a: Animal): void {
+  const den = a.group;
   let best: Group | null = null;
   let bestW = 0;
   for (const g of e.groups) {
     if (g.gone || g.sp.index !== RABBIT || g.members.length < WORTH_STALKING) continue;
+    // Its country is what lies round the den: a fox that went on from each warren to the next would end the night a day's walk from home.
+    if (Math.hypot(g.hx - den.hx, g.hz - den.hz) > HUNT_RANGE) continue;
     const dx = g.hx - a.x;
     const dz = g.hz - a.z;
     const d = Math.sqrt(dx * dx + dz * dz);
-    if (d > 180 || e.habitat.crossesWater(a.x, a.z, g.hx, g.hz)) continue;
+    if (e.habitat.crossesWater(a.x, a.z, g.hx, g.hz)) continue;
     // Much the likeliest to go where the rabbits are thickest.
     const w = (g.members.length * g.members.length * e.rng.float()) / (30 + d);
     if (w > bestW) {
@@ -349,7 +370,74 @@ function raidStep(e: Eco, a: Animal): void {
   wait(e, a, 1);
 }
 
-/** The den's group logic: a vixen finds a mate, and grown cubs leave to dig dens of their own. */
+/** True when a warren worth a fox's while lies within `reach` of a point, with no water between. */
+function warrenInReach(e: Eco, x: number, z: number, reach: number): boolean {
+  for (const g of e.groups) {
+    if (g.gone || g.sp.index !== RABBIT || g.members.length < WORTH_STALKING) continue;
+    if (Math.hypot(g.hx - x, g.hz - z) <= reach && !e.habitat.crossesWater(x, z, g.hx, g.hz)) return true;
+  }
+  return false;
+}
+
+/**
+ * The warren a fox looking for a home from (x, z) would settle by: the one
+ * with the most rabbits to each fox already living off it, nearer ones first.
+ * `own` is the den of the fox that is looking, which does not count against it.
+ */
+function warrenFor(e: Eco, x: number, z: number, own: Group | null): Group | null {
+  let best: Group | null = null;
+  let bestW = 0;
+  for (const g of e.groups) {
+    if (g.gone || g.sp.index !== RABBIT || g.members.length < WORTH_STALKING) continue;
+    const d = Math.hypot(g.hx - x, g.hz - z);
+    if (d > MOVE_FAR || e.habitat.crossesWater(x, z, g.hx, g.hz)) continue;
+    let foxes = 1;
+    for (const o of e.groups) {
+      if (o.gone || o === own || o.sp.index !== FOX) continue;
+      if (Math.hypot(o.hx - g.hx, o.hz - g.hz) < DEN_REACH) foxes += o.members.length;
+    }
+    const w = g.members.length / foxes / (60 + d);
+    if (w > bestW) {
+      bestW = w;
+      best = g;
+    }
+  }
+  return best;
+}
+
+/**
+ * A place to dig a den for a fox that is at (x, z): in wood or meadow a short
+ * walk from a warren with rabbits in it, off the ground foxes keep out of,
+ * clear of other dens and with no water between it and its rabbits. Returns
+ * false when the country has no such place in reach.
+ */
+export function denSite(e: Eco, x: number, z: number, own: Group | null, out: Spot): boolean {
+  const warren = warrenFor(e, x, z, own);
+  if (!warren) return false;
+  const h = e.habitat;
+  const map = e.trails.map;
+  // `out` is only written when a place is found: the caller may have its fallback in it.
+  const s = SITE;
+  for (let t = 0; t < 16; t++) {
+    if (!h.pickNear(t & 1 ? H_MEADOW : H_WOOD, warren.hx, warren.hz, DEN_NEAR, DEN_FAR, e.rng, s, 4)) continue;
+    if (h.inAvoid(s.x, s.z) || !h.inWorld(s.x, s.z, 6) || h.crossesWater(warren.hx, warren.hz, s.x, s.z)) continue;
+    // On open ground a walker can leave: a den in a hollow under a pine is a home nothing could walk out of.
+    const y = map.levelAt(Math.floor(s.x), Math.floor(s.z));
+    if (y === 0 || !map.roomy(Math.floor(s.x), Math.floor(s.z))) continue;
+    let crowded = false;
+    for (const o of e.groups) {
+      if (!o.gone && o !== own && o.sp.index === FOX && Math.hypot(o.hx - s.x, o.hz - s.z) < DENS_APART) crowded = true;
+    }
+    if (crowded) continue;
+    out.x = s.x;
+    out.y = y;
+    out.z = s.z;
+    return true;
+  }
+  return false;
+}
+
+/** The den's group logic: a vixen finds a mate, a den the rabbits have left is given up, and grown cubs leave to dig dens of their own. */
 export function updateDen(e: Eco, g: Group): void {
   const sp = g.sp;
   const k = sp.index;
@@ -357,6 +445,15 @@ export function updateDen(e: Eco, g: Group): void {
   if (g.members.length === 0) {
     closeGroup(e, g);
     return;
+  }
+  if (g.coverDay !== e.day) {
+    // Once a day: is there still anything to live on here?
+    g.coverDay = e.day;
+    if (!warrenInReach(e, g.hx, g.hz, DEN_REACH) && denSite(e, g.hx, g.hz, g, e.spot)) {
+      g.hx = g.ax = g.bx = e.spot.x;
+      g.hz = g.az = g.bz = e.spot.z;
+      e.moved[k] = (e.moved[k] as number) + 1;
+    }
   }
   const f = readyFemale(e, g);
   if (f) {
@@ -377,8 +474,11 @@ export function updateDen(e: Eco, g: Group): void {
     if (m.mother || !isAdult(m, e.now) || (e.groupCount[k] as number) >= (e.maxGroups[k] as number)) continue;
     const h = e.habitat;
     const spot = e.spot;
-    if (!h.pickNear(H_WOOD, g.hx, g.hz, 40, 140, e.rng, spot) && !h.pickNear(H_MEADOW, g.hx, g.hz, 40, 140, e.rng, spot)) continue;
-    if (h.inAvoid(spot.x, spot.z) || h.crossesWater(g.hx, g.hz, spot.x, spot.z)) continue;
+    // By a warren of its own if the country has one to spare; failing that, somewhere a walk from where it was born.
+    if (!denSite(e, g.hx, g.hz, null, spot)) {
+      if (!h.pickNear(H_WOOD, g.hx, g.hz, 40, 140, e.rng, spot) && !h.pickNear(H_MEADOW, g.hx, g.hz, 40, 140, e.rng, spot)) continue;
+      if (h.inAvoid(spot.x, spot.z) || h.crossesWater(g.hx, g.hz, spot.x, spot.z)) continue;
+    }
     const ng = addGroup(e, sp);
     ng.hx = ng.ax = ng.bx = spot.x;
     ng.hz = ng.az = ng.bz = spot.z;

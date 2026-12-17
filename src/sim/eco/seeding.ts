@@ -8,6 +8,7 @@ import { clamp } from '../../core/math';
 import { standCellNear, standHeight } from '../../world/walk';
 import { mastCapacity } from './bands';
 import { takeOff } from './birds';
+import { denSite } from './fox';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { addAnimal, addGroup } from './population';
@@ -217,6 +218,8 @@ function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): numbe
   const home: Spot = { x: 0, y: 0, z: 0 };
   if (body) e.habitat.pointIn(body, e.rng, home);
   else if (!homeSite(e, sp, home)) return 0;
+  // A fox digs in by its rabbits: the spot found is where it starts looking from.
+  if (k === FOX) denSite(e, home.x, home.z, null, home);
   const g = addGroup(e, sp);
   g.hx = g.ax = g.bx = g.mx = home.x;
   g.hz = g.az = g.bz = g.mz = home.z;
