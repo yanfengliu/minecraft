@@ -9,7 +9,7 @@ import { hash32 } from '../../core/rng';
 import type { EntityKind } from '../../sim/api';
 
 export type Channel =
-  | 'none' | 'body' | 'head' | 'tail'
+  | 'none' | 'body' | 'head' | 'neck' | 'tail'
   | 'armL' | 'armR' | 'legL' | 'legR'
   | 'legFL' | 'legFR' | 'legBL' | 'legBR'
   | 'wingL' | 'wingR';
@@ -24,7 +24,10 @@ export interface Part {
   /** Index into the model's palette. */
   color: number;
   channel: Channel;
-  /** Parts on the head follow the head joint; this is that joint. */
+  /**
+   * The part this one is hung on: it goes round that part's joint as that part
+   * turns, and then turns about its own. A head on a long neck is hung so.
+   */
   parent?: Part;
 }
 
@@ -218,8 +221,12 @@ function bird(look: number, body: [number, number, number], wing: number, colors
   return { parts, palette, height: leg + bh * 1.6 };
 }
 
-/** The model for an animal of this kind; `look` varies coat and markings. */
-export function animalModel(kind: EntityKind, look: number): Model {
+/**
+ * The model for an animal of this kind; `look` varies coat and markings. A
+ * wild animal's lowest bit of `look` is its sex, and `male` says whether to
+ * draw what marks the male of its kind: antlers, long horns, a green head.
+ */
+export function animalModel(kind: EntityKind, look: number, male = (look & 1) === 1): Model {
   switch (kind) {
     case 'sheep': {
       const wool = pick(['#e9e4d6', '#ddd6c4', '#efe9da', '#5a4a3a'], look, 1);
@@ -253,7 +260,7 @@ export function animalModel(kind: EntityKind, look: number): Model {
       return m;
     }
     case 'deer': {
-      const stag = hash32(look * 3 + 1) % 3 === 0;
+      const stag = male;
       const palette = [srgb(pick(['#a6753f', '#96683a', '#b3824a'], look, 1)), srgb('#7a5530'), srgb('#efe6d2'), srgb('#d9c9a0'), srgb('#15120f')];
       const q = quadruped({ body: [7, 8, 16], legs: [2, 10, 2], head: [4, 4.5, 7], neck: [5, 1], tail: [2, 2.5, 2] }, 0, 1, 0, 2);
       const b = q.parts[0] as Part;
@@ -319,10 +326,74 @@ export function animalModel(kind: EntityKind, look: number): Model {
     case 'gull':
       return bird(look, [3, 3, 6], 7, ['#f2f2ee', '#c9ccd2'], '#e0a02e', '#d98a3a');
     case 'duck': {
-      const drake = hash32(look * 5 + 2) % 2 === 0;
+      const drake = male;
       const m = bird(look, [4.4, 3.6, 7], 5, drake ? ['#8a7a6a', '#8a7a6a'] : ['#8a6a48', '#8a6a48'], '#d9a02e', '#d98a3a');
       m.palette[1] = srgb(drake ? '#1f6a3f' : '#7a5a3a');
       return m;
+    }
+    case 'squirrel': {
+      const palette = [srgb(pick(['#8f5e40', '#80543a', '#75523e', '#996a48'], look, 1)), srgb('#efe0c8'), srgb('#15120f')];
+      const q = quadruped({ body: [3, 3, 6], legs: [1, 1.6, 1.2], head: [3, 3, 3.2], neck: [0.4, 0], tail: [0.1, 0.1, 0.1] }, 0, 0, 0, 0);
+      const b = q.parts[0] as Part;
+      // A pale belly, tufted ears, and the tail: a plume as long as the body, carried up over the back.
+      onPart(q.parts, b, 2.2, 0.8, 4.6, 0, -1.3, 0, 1);
+      onPart(q.parts, q.headPart, 0.8, 1.6, 0.8, -1, 2.1, -0.9, 0);
+      onPart(q.parts, q.headPart, 0.8, 1.6, 0.8, 1, 2.1, -0.9, 0);
+      eyes(q.parts, q.headPart, 1.2, 0.5, 2);
+      q.parts.push(part(2.4, 5.2, 2.4, 0, b.py + 2.4, -3, 0, 2.3, -1, 0, 'tail'));
+      q.parts.push(part(2.4, 2.2, 3, 0, b.py + 2.4, -3, 0, 5.2, 0.5, 0, 'tail'));
+      return { parts: q.parts, palette, height: q.top + 2 };
+    }
+    case 'ibex': {
+      const billy = male;
+      const palette = [srgb(pick(['#8c7a62', '#7d6c56', '#9a8a70'], look, 1)), srgb('#4a3f33'), srgb('#d9cdb4'), srgb('#6b5a44'), srgb('#15120f')];
+      const q = quadruped({ body: [7, 8, 14], legs: [2, 8, 2], head: [4.5, 5, 6.5], neck: [2, 0.5], tail: [1.6, 2.5, 1.6] }, 0, 1, 0, 1);
+      onPart(q.parts, q.parts[0] as Part, 5.6, 1.2, 10, 0, -3.7, 0, 2);
+      eyes(q.parts, q.headPart, 2.6, 1.2, 4);
+      for (const s of [-1, 1]) {
+        // Horns that go up and sweep back over the neck: long and heavy on a billy, a short pair on a nanny.
+        onPart(q.parts, q.headPart, 1.3, billy ? 5 : 2.6, 1.5, s * 1.4, billy ? 5 : 3.8, -1.6, 3);
+        if (billy) {
+          onPart(q.parts, q.headPart, 1.3, 1.5, 5.5, s * 1.4, 7.5, -4.6, 3);
+          onPart(q.parts, q.headPart, 1.3, 4, 1.4, s * 1.4, 6, -7.6, 3);
+        }
+      }
+      if (billy) onPart(q.parts, q.headPart, 1, 2.2, 1, 0, -3.4, 2, 1);
+      return { parts: q.parts, palette, height: q.top + (billy ? 6 : 2.5) };
+    }
+    case 'heron': {
+      // Long legs, a long neck held upright, a long bill: grey above, white at the neck, dark at the wing tips and behind the eye.
+      const palette = [srgb(pick(['#8e9aa6', '#8792a0'], look, 1)), srgb('#eef0ee'), srgb('#e0b040'), srgb('#6a6a4a'), srgb('#3a3d42'), srgb('#15120f'), srgb('#74808c')];
+      const leg = 6.5;
+      const parts: Part[] = [];
+      parts.push(part(3.4, 3.6, 7, 0, leg, 0, 0, 1.8, 0, 0, 'body'));
+      // The wings are modelled spread, each longer than the body: the pose folds them back along the flank
+      // when the bird is down, where they reach the tip of the tail and their dark ends lie over it.
+      for (const s of [-1, 1]) {
+        const ch = s < 0 ? 'wingL' : 'wingR';
+        const wing = (w: number, d: number, out: number, color: number): void => {
+          parts.push(part(w, 0.6, d, s * 1.6, leg + 2, 2.4, s * (out + w / 2), 0.5, -0.6, color, ch));
+        };
+        wing(5.5, 4.2, 0, 6);
+        wing(2.3, 4, 5.5, 6);
+        wing(1.4, 3.6, 7.8, 4);
+      }
+      parts.push(part(2.6, 0.6, 3.4, 0, leg + 3, -3.5, 0, 0, -1.6, 0, 'tail'));
+      parts.push(part(0.6, leg, 0.6, -0.9, leg, 0, 0, -leg / 2, 0, 3, 'legL'));
+      parts.push(part(0.6, leg, 0.6, 0.9, leg, 0, 0, -leg / 2, 0, 3, 'legR'));
+      // The neck turns at the shoulders, and the head at the top of the neck: hung on it, so that the
+      // neck can lie back along the body in flight and the bill still point the way the bird is going.
+      const neck = part(1.4, 3.6, 1.4, 0, leg + 3.2, 3, 0, 1.6, 0.7, 1, 'neck');
+      parts.push(neck);
+      parts.push(part(1.3, 3.2, 1.3, 0, leg + 3.2, 3, 0, 4.8, 0.1, 1, 'neck'));
+      const head = (w: number, h: number, d: number, oy: number, oz: number, color: number): void => {
+        parts.push(part(w, h, d, 0, leg + 9.6, 3.3, 0, oy, oz, color, 'head', neck));
+      };
+      head(2, 1.9, 3, 0.8, 0.6, 1);
+      head(0.7, 0.7, 4, 0.6, 4, 2);
+      head(0.6, 0.6, 2.6, 1.6, -1.8, 4);
+      head(2.1, 0.6, 0.6, 1.1, 1.1, 5);
+      return { parts, palette, height: leg + 12 };
     }
     case 'fish': {
       const palette = [srgb(pick(['#8fa6b0', '#6f8f9a', '#a8a070', '#7a9a8a'], look, 1)), srgb('#d8dde0'), srgb('#15120f')];
@@ -335,6 +406,6 @@ export function animalModel(kind: EntityKind, look: number): Model {
       return { parts, palette, height: 4 };
     }
     default:
-      return animalModel('sheep', look);
+      return animalModel('sheep', look, male);
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnimState, EntityView } from '../../sim/api';
 import { World } from '../../world/world';
 import { type FakeGl, fakeGl } from '../fakeGl';
+import { animalModel } from './models';
 import { EntityRenderer } from './renderer';
 
 /** Floats per instance, as the renderer lays them out: three rows of a 3x4 transform first. */
@@ -49,6 +50,24 @@ function figure(anim: AnimState, scale: number): Box[] {
   r.addEntity(view, world, 1 / 60);
   r.finish();
   return uploaded(fake);
+}
+
+/** One animal drawn alone, facing +z: the boxes it is made of, in the order of its model's parts. */
+function animal(kind: EntityView['kind'], look: number, anim: AnimState, animTime = 0, scale = 1): Box[] {
+  const fake = fakeGl();
+  const r = new EntityRenderer(fake.gl);
+  const view: EntityView = { id: 7, kind, look, role: 0, ...AT, yaw: 0, anim, animTime, scale, held: -1, bubble: '' };
+  r.begin();
+  r.addEntity(view, world, 1 / 60);
+  r.finish();
+  return uploaded(fake);
+}
+
+/** The unit vector along one edge of a box: 0 its width, 1 its height, 2 its depth. */
+function axis(b: Box, c: number): [number, number, number] {
+  const v: [number, number, number] = [b.rows[0]![c]!, b.rows[1]![c]!, b.rows[2]![c]!];
+  const n = Math.hypot(...v);
+  return [v[0] / n, v[1] / n, v[2] / n];
 }
 
 describe('the creature renderer', () => {
@@ -143,5 +162,95 @@ describe('the creature renderer', () => {
     r.addBox(0, 1, 2, 0.5, 0.5, 0.5, 0, 0, 0, 1, 1, 1, 1, 1, 0);
     r.finish();
     expect(fake.callsTo('bufferData').length).toBe(made + 1);
+  });
+
+  it('carries a head hung on a neck round with the neck, and turns it about its own joint as well', () => {
+    const parts = animalModel('heron', 1).parts;
+    const necks = parts.filter((p) => p.channel === 'neck');
+    const heads = parts.filter((p) => p.channel === 'head');
+    expect(necks.length).toBe(2);
+    expect(heads.every((p) => p.parent === necks[0])).toBe(true);
+    const upper = parts.indexOf(necks[1]!);
+    const head = parts.indexOf(heads[0]!);
+    const bill = parts.indexOf(heads.reduce((a, b) => (b.d > a.d ? b : a)));
+    /** How far the middle of the head is from the top end of the neck, in metres. */
+    const gap = (boxes: Box[]): number => {
+      const n = boxes[upper]!;
+      const h = boxes[head]!;
+      const up = [0, 1, 2].map((r) => n.rows[r]![1]! / 2);
+      return Math.hypot(h.x - (n.x + up[0]!), h.y - (n.y + up[1]!), h.z - (n.z + up[2]!));
+    };
+    // The top of the strike: its clock is a quarter of the way through a reach.
+    const strike = Math.PI / 2 / 2.6;
+    for (const [anim, t] of [['idle', 0], ['walk', 0.3], ['eat', strike], ['fly', 0.2], ['glide', 0.2], ['sleep', 0]] as const) {
+      const boxes = animal('heron', 1, anim, t);
+      expect(boxes.length).toBe(parts.length);
+      // A sixteenth of a metre and a bit: where the head sits on the neck, however either is turned.
+      expect(gap(boxes), anim).toBeLessThan(0.1);
+    }
+    // Standing, the neck is upright and the bill level.
+    const idle = animal('heron', 1, 'idle');
+    expect(axis(idle[upper]!, 1)[1]).toBeGreaterThan(0.95);
+    expect(Math.abs(axis(idle[bill]!, 2)[1])).toBeLessThan(0.1);
+    // Flying, the neck lies back along the body, and the bill still points the way the bird is going.
+    const flying = animal('heron', 1, 'fly', 0.2);
+    expect(axis(flying[upper]!, 1)[1]).toBeLessThan(0.5);
+    expect(axis(flying[upper]!, 1)[2]).toBeLessThan(-0.8);
+    expect(Math.abs(axis(flying[bill]!, 2)[1])).toBeLessThan(0.15);
+    expect(axis(flying[bill]!, 2)[2]).toBeGreaterThan(0.95);
+    expect(flying[head]!.y).toBeLessThan(idle[head]!.y - 0.2);
+    // Striking, the neck is out ahead and the bill points down at the water.
+    const struck = animal('heron', 1, 'eat', strike);
+    expect(struck[head]!.z).toBeGreaterThan(idle[head]!.z + 0.25);
+    expect(axis(struck[bill]!, 2)[1]).toBeLessThan(-0.5);
+    expect(axis(struck[bill]!, 2)[2]).toBeGreaterThan(0.3);
+  });
+
+  it('folds a heron\'s wings along its sides when it is down, and spreads them wider than it is long in the air', () => {
+    const parts = animalModel('heron', 1).parts;
+    const wings = parts.map((p, i) => ({ p, i })).filter(({ p }) => p.channel === 'wingL' || p.channel === 'wingR');
+    expect(wings.length).toBe(6);
+    const body = parts.findIndex((p) => p.channel === 'body');
+    const span = (boxes: Box[]): number => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const { i } of wings) {
+        const b = boxes[i]!;
+        const half = [0, 1, 2].reduce((sum, c) => sum + Math.abs(b.rows[0]![c]!) / 2, 0);
+        lo = Math.min(lo, b.x - half);
+        hi = Math.max(hi, b.x + half);
+      }
+      return hi - lo;
+    };
+    const bodyWidth = parts[body]!.w / 16;
+    const bodyLength = parts[body]!.d / 16;
+    for (const anim of ['idle', 'eat', 'sleep', 'walk'] as const) {
+      const boxes = animal('heron', 1, anim);
+      // Flat against the body: the pair is hardly wider than the bird.
+      expect(span(boxes), anim).toBeLessThan(bodyWidth + 0.12);
+      for (const { i } of wings) {
+        // Each lies along the body, its long edge fore and aft.
+        expect(Math.abs(axis(boxes[i]!, 0)[2]), anim).toBeGreaterThan(0.9);
+        // And beside it, not inside it.
+        expect(Math.abs(boxes[i]!.x - AT.x), anim).toBeGreaterThan(bodyWidth / 2);
+      }
+    }
+    for (const anim of ['fly', 'glide'] as const) {
+      // At the level of a beat, which comes somewhere in any stretch this long.
+      let widest = 0;
+      for (let t = 0; t < 1.2; t += 0.05) widest = Math.max(widest, span(animal('heron', 1, anim, t)));
+      expect(widest, anim).toBeGreaterThan(bodyLength * 2.8);
+      expect(widest, anim).toBeGreaterThan(1.25);
+    }
+  });
+
+  it('draws the young of a kind without what marks its male, and the grown male with it', () => {
+    for (const kind of ['deer', 'ibex'] as const) {
+      const hind = animal(kind, 2, 'idle').length;
+      expect(animal(kind, 3, 'idle').length, kind).toBeGreaterThan(hind);
+      expect(animal(kind, 3, 'idle', 0, 0.6).length, kind).toBe(hind);
+      expect(animal(kind, 3, 'idle', 0, 0.9).length, kind).toBeGreaterThan(hind);
+      expect(animal(kind, 2, 'idle', 0, 0.6).length, kind).toBe(hind);
+    }
   });
 });

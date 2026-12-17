@@ -66,7 +66,11 @@ export function ledgerPanel(game: GameHost, icons: Icons): Panel {
   };
 }
 
-const plural = (kind: string): string => (kind === 'deer' || kind === 'fish' || kind === 'sheep' ? kind : kind === 'wolf' ? 'wolves' : kind === 'fox' ? 'foxes' : `${kind}s`);
+const UNCHANGED = new Set(['deer', 'fish', 'sheep', 'ibex']);
+const plural = (kind: string): string => (UNCHANGED.has(kind) ? kind : kind === 'wolf' ? 'wolves' : kind === 'fox' ? 'foxes' : `${kind}s`);
+/** The order the wildlife panel lists kinds in: grazers, hunters, birds, fish. A kind not named here comes last. */
+const WILD_ORDER = ['deer', 'ibex', 'boar', 'rabbit', 'squirrel', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'heron', 'fish'];
+const wildRank = (kind: string): number => (WILD_ORDER.indexOf(kind) + WILD_ORDER.length + 1) % (WILD_ORDER.length + 1);
 
 /** K: how many of each wild creature there are, how they have fared, and how the plants are doing. */
 export function wildlifePanel(game: GameHost): Panel {
@@ -75,7 +79,7 @@ export function wildlifePanel(game: GameHost): Panel {
     render: () => {
       const eco = game.life.eco;
       const history = eco.history();
-      const rows = eco.census().map((r) => {
+      const rows = eco.census().sort((a, b) => wildRank(a.kind) - wildRank(b.kind)).map((r) => {
         const series = history[r.kind] ?? [];
         const away = r.away > 0 ? ` <small>(${r.away} away for the winter)</small>` : '';
         return `<tr><td>${esc(plural(r.kind))}${away}</td><td class="num">${r.count}</td><td class="num">${r.cap}</td><td>${spark(series, 120, 22, true, '#3f6b3a')}</td>` +

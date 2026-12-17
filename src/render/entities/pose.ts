@@ -5,7 +5,7 @@ import type { AnimState, EntityKind } from '../../sim/api';
 import type { Channel } from './models';
 
 export const CHANNELS: readonly Channel[] = [
-  'none', 'body', 'head', 'tail', 'armL', 'armR', 'legL', 'legR', 'legFL', 'legFR', 'legBL', 'legBR', 'wingL', 'wingR',
+  'none', 'body', 'head', 'neck', 'tail', 'armL', 'armR', 'legL', 'legR', 'legFL', 'legFR', 'legBL', 'legBR', 'wingL', 'wingR',
 ];
 export const CHANNEL_INDEX = new Map<Channel, number>(CHANNELS.map((c, i) => [c, i]));
 
@@ -29,9 +29,10 @@ export function makePose(): Pose {
   return { rot: new Float32Array(CHANNELS.length * 3), lift: 0, shift: 0, pitch: 0, roll: 0, turn: 0 };
 }
 
-const BIRDS = new Set<EntityKind>(['songbird', 'crow', 'gull', 'duck', 'chicken']);
+const BIRDS = new Set<EntityKind>(['songbird', 'crow', 'gull', 'duck', 'chicken', 'heron']);
 const I = (c: Channel): number => (CHANNEL_INDEX.get(c) as number) * 3;
 const HEAD = I('head');
+const NECK = I('neck');
 const TAIL = I('tail');
 const BODY = I('body');
 const ARM_L = I('armL');
@@ -127,6 +128,60 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
     return;
   }
 
+  if (kind === 'heron') {
+    // A heron does everything slowly but strike. Its wings are modelled spread: down, they lie back along the body.
+    r[WING_L + 1] = -Math.PI / 2;
+    r[WING_L + 2] = Math.PI / 2;
+    r[WING_R + 1] = Math.PI / 2;
+    r[WING_R + 2] = -Math.PI / 2;
+    switch (anim) {
+      case 'fly':
+      case 'glide': {
+        const flap = anim === 'fly' ? s(t * 5.5 + phase) * 0.6 - 0.05 : 0.12 + s(t * 1.4 + phase) * 0.05;
+        r[WING_L + 1] = 0;
+        r[WING_L + 2] = -flap;
+        r[WING_R + 1] = 0;
+        r[WING_R + 2] = flap;
+        // The neck folded back onto the shoulders with the bill level, the legs trailing out behind.
+        r[NECK] = -1.2;
+        r[HEAD] = 1.15;
+        r[LEG_L] = 1.45;
+        r[LEG_R] = 1.45;
+        break;
+      }
+      case 'eat': {
+        // The strike: the whole bird tips, the neck goes out and down, and the bill comes into line with it.
+        const reach = 0.5 + 0.5 * s(t * 2.6);
+        out.pitch = 0.3;
+        r[NECK] = 0.55 + reach * 0.9;
+        r[HEAD] = -0.2 - reach * 0.5;
+        break;
+      }
+      case 'sleep':
+        // Hunched, the neck drawn down and the bill on the breast.
+        r[NECK] = -0.7;
+        r[HEAD] = 1.1;
+        break;
+      case 'dead':
+        out.roll = Math.PI / 2;
+        break;
+      case 'walk':
+      case 'run': {
+        // A slow stalk, the head held still over each step and then brought forward.
+        const step = s(t * 4);
+        r[LEG_L] = step * 0.5;
+        r[LEG_R] = -step * 0.5;
+        r[NECK] = 0.12 + Math.abs(step) * 0.1;
+        r[HEAD] = -0.12 - Math.abs(step) * 0.1;
+        break;
+      }
+      default:
+        r[NECK + 1] = s(t * 0.3 + phase) * 0.3;
+        r[NECK] = s(t * 0.17 + phase) * 0.05;
+    }
+    return;
+  }
+
   if (BIRDS.has(kind)) {
     switch (anim) {
       case 'fly':
@@ -175,6 +230,16 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
 
   // Four legs.
   switch (anim) {
+    case 'climb':
+    case 'descend': {
+      // On a trunk: nose up going up, nose down coming down, belly to the bark either way, all four feet scrabbling.
+      out.pitch = anim === 'climb' ? -Math.PI / 2 : Math.PI / 2;
+      const k = 22;
+      r[LEG_FL] = r[LEG_BR] = s(t * k) * 0.6;
+      r[LEG_FR] = r[LEG_BL] = -s(t * k) * 0.6;
+      r[TAIL] = anim === 'climb' ? 0.9 : -0.3;
+      break;
+    }
     case 'walk':
     case 'run': {
       const k = anim === 'run' ? 13 : 7.5;
@@ -192,6 +257,16 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
       break;
     }
     case 'eat':
+      if (kind === 'squirrel') {
+        // Sat up on its haunches with what it has found held to its mouth.
+        out.pitch = -0.85;
+        out.lift = 0.1;
+        r[LEG_FL] = r[LEG_FR] = -1.1 + s(t * 9 + phase) * 0.1;
+        r[LEG_BL] = r[LEG_BR] = 0.85;
+        r[HEAD] = 0.75 + s(t * 9 + phase) * 0.07;
+        r[TAIL] = 0.5;
+        break;
+      }
       r[HEAD] = 0.95 + s(t * 5 + phase) * 0.08;
       r[TAIL + 1] = s(t * 1.7 + phase) * 0.3;
       break;

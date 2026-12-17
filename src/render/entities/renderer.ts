@@ -6,12 +6,33 @@ import { angleDelta, damp } from '../../core/math';
 import type { EntityView } from '../../sim/api';
 import type { World } from '../../world/world';
 import type { GL } from '../gl';
-import { type Model, animalModel, personModel } from './models';
+import { type Channel, type Model, animalModel, personModel } from './models';
 import { CHANNEL_INDEX, type Pose, computePose, makePose } from './pose';
 
 /** Floats per instance: three rows of a 3x4 transform, colour rgb and glow, sky and block light, then a tile layer for each of the six faces (-1 for a plain box). */
 const STRIDE = 24;
 const PX = 1 / 16;
+/** Below this size an animal is drawn without what marks the male of its kind: a fawn has no antlers yet, and a duckling is brown. */
+const GROWN = 0.85;
+
+/**
+ * The turn a pose gives one channel, as a row-major 3x3 (Rz * Ry * Rx) left in
+ * `out`. False, with `out` untouched, when the channel is not turned at all.
+ */
+function turnOf(pose: Pose, channel: Channel, out: Float32Array): boolean {
+  const ci = (CHANNEL_INDEX.get(channel) as number) * 3;
+  const rx = pose.rot[ci] as number;
+  const ry = pose.rot[ci + 1] as number;
+  const rz = pose.rot[ci + 2] as number;
+  if (rx === 0 && ry === 0 && rz === 0) return false;
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  out[0] = cz * cy; out[1] = cz * sy * sx - sz * cx; out[2] = cz * sy * cx + sz * sx;
+  out[3] = sz * cy; out[4] = sz * sy * sx + cz * cx; out[5] = sz * sy * cx - cz * sx;
+  out[6] = -sy; out[7] = cy * sx; out[8] = cy * cx;
+  return true;
+}
 
 interface Smoothed {
   x: number;
@@ -135,6 +156,9 @@ export class EntityRenderer {
 
   private readonly root = new Float32Array(12);
   private readonly rot = new Float32Array(9);
+  /** The turn of the part another is hung on, and the two turns together. */
+  private readonly carry = new Float32Array(9);
+  private readonly both = new Float32Array(9);
 
   /** Add a creature. `dt` is the frame time, used to ease its position between simulation steps. */
   addEntity(v: EntityView, world: World, dt: number): void {
@@ -155,10 +179,11 @@ export class EntityRenderer {
     s.seen = this.frame;
 
     const person = v.kind === 'villager' || v.kind === 'child';
-    const key = person ? `p:${v.look}:${v.role}:${v.kind}` : `${v.kind}:${v.look % 16}`;
+    const male = (v.look & 1) === 1 && v.scale >= GROWN;
+    const key = person ? `p:${v.look}:${v.role}:${v.kind}` : `${v.kind}:${v.look % 16}:${male ? 'm' : 'f'}`;
     let model = this.models.get(key);
     if (!model) {
-      model = person ? personModel(v.look, this.tradeOf(v.role), v.kind === 'child') : animalModel(v.kind, v.look % 16);
+      model = person ? personModel(v.look, this.tradeOf(v.role), v.kind === 'child') : animalModel(v.kind, v.look % 16, male);
       this.models.set(key, model);
     }
     const pose = this.pose;
@@ -188,24 +213,31 @@ export class EntityRenderer {
     const sky = (light >> 4) / 15;
     const block = (light & 15) / 15;
     const rot = this.rot;
+    const carry = this.carry;
+    const both = this.both;
     for (const p of model.parts) {
-      const ci = (CHANNEL_INDEX.get(p.channel) as number) * 3;
-      const rx = pose.rot[ci] as number;
-      const ry = pose.rot[ci + 1] as number;
-      const rz = pose.rot[ci + 2] as number;
-      let use: Float32Array | null = null;
-      if (rx !== 0 || ry !== 0 || rz !== 0) {
-        const cx = Math.cos(rx), sx = Math.sin(rx);
-        const cyy = Math.cos(ry), syy = Math.sin(ry);
-        const cz = Math.cos(rz), sz = Math.sin(rz);
-        // Rz * Ry * Rx
-        rot[0] = cz * cyy; rot[1] = cz * syy * sx - sz * cx; rot[2] = cz * syy * cx + sz * sx;
-        rot[3] = sz * cyy; rot[4] = sz * syy * sx + cz * cx; rot[5] = sz * syy * cx - cz * sx;
-        rot[6] = -syy; rot[7] = cyy * sx; rot[8] = cyy * cx;
-        use = rot;
+      let use: Float32Array | null = turnOf(pose, p.channel, rot) ? rot : null;
+      let px = p.px;
+      let py = p.py;
+      let pz = p.pz;
+      const up = p.parent;
+      if (up && turnOf(pose, up.channel, carry)) {
+        // A part hung on another goes round that part's joint with it, and then turns about its own.
+        const dx = px - up.px, dy = py - up.py, dz = pz - up.pz;
+        px = up.px + (carry[0] as number) * dx + (carry[1] as number) * dy + (carry[2] as number) * dz;
+        py = up.py + (carry[3] as number) * dx + (carry[4] as number) * dy + (carry[5] as number) * dz;
+        pz = up.pz + (carry[6] as number) * dx + (carry[7] as number) * dy + (carry[8] as number) * dz;
+        if (use) {
+          for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+              both[i * 3 + j] = (carry[i * 3] as number) * (rot[j] as number) + (carry[i * 3 + 1] as number) * (rot[3 + j] as number) + (carry[i * 3 + 2] as number) * (rot[6 + j] as number);
+            }
+          }
+          use = both;
+        } else use = carry;
       }
       const c = model.palette[p.color] as number[];
-      this.box(root, p.px, p.py, p.pz, use, p.ox, p.oy, p.oz, p.w, p.h, p.d, c[0] as number, c[1] as number, c[2] as number, 0, sky, block);
+      this.box(root, px, py, pz, use, p.ox, p.oy, p.oz, p.w, p.h, p.d, c[0] as number, c[1] as number, c[2] as number, 0, sky, block);
     }
   }
 
