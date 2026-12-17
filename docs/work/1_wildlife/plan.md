@@ -44,7 +44,7 @@ New species are rows in the species table with a guild mind. Per-species numbers
 ## Implementation steps
 
 - [x] M1 Routes for walkers, wolves keep together, the flower cycle, and repairs for boar, ducks and foxes as the census shows them needed.
-- [ ] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
+- [x] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
 - [ ] M3 Hawk and owl.
 - [ ] M4 Bear.
 - [ ] M5 (stretch) Geese in winter, seals on the beaches.
@@ -55,6 +55,10 @@ New species are rows in the species table with a guild mind. Per-species numbers
 M1, three simulated years of the real island with the village (headless, 84 days, 2026-12-17): no arrivals from beyond the map and no wolf, fox, boar, deer or duck starved. Start, then the range over the three years: deer 25, 40 to 49; rabbit 80, 79 to 142; boar 14, 15 to 25; fox 6, 7 to 9; wolf 4, 4 to 5; songbird 48, 55 to 72 at home in summer (12 starved over three winters); crow 16, 25 to 28; gull 24, 32 to 36; duck 23, 35 to 42. Wolves took 14 deer and 8 boar, foxes 231 rabbits, the hunter 6 deer, 15 boar and 51 rabbits.
 
 What the census showed wrong on the way, each repaired with a test seen to fail first: sounders that bore one piglet a sow and divided into boars and sows apart; a hunter who took the half-grown and counted piglets as plenty; foxes denned out of reach of any warren; ducks that starved on wide water because they paddled more than they fed; a test for water between two places that stepped over a river running aslant.
+
+M2, two simulated years of the real island on three seeds (56 days each, 2026-12-17), start then the end of the second year: squirrel 60, 40 to 50; ibex 16, 14 to 16; heron 12, 12 on every seed. No fox or squirrel starved; foxes held at 9 of 9; one rabbit and 5 to 8 songbirds starved, as in M1. On seed 0, foxes killed 148 rabbits and 18 squirrels, wolves 11 deer and 5 boar, and the herons caught 1,356 fish while the fish held at 733 of 750. Ibex and herons sit at or near their caps, so it is the caps and not food or hunters that hold them.
+
+What the census showed wrong on the way, each repaired with a test seen to fail first: squirrels that starved beside mast because the nearest food, a mushroom under boughs too low to stand beneath, could not be reached and was chosen again and again; foxes that ran from a villager on their way home, trotted back into them and ran again for hours without hunting; and foxes whose warrens had all died out and that would not look at the nearest left, because water lay on the straight line to them.
 
 ## Outcome
 
