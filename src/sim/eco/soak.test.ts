@@ -86,15 +86,18 @@ describe(`${YEARS} simulated ${YEARS === 1 ? 'year' : 'years'} of the whole ecos
     expect(overCap).toEqual([]);
     // Stated caps for the fixture: the most there can ever be of each.
     const caps = Object.fromEntries(start.map((r) => [r.kind, r.cap]));
-    expect(caps).toEqual({ deer: 30, rabbit: 101, boar: 20, fox: 6, wolf: 5, songbird: 60, crow: 14, gull: 18, duck: 17, fish: 78 });
+    expect(caps).toEqual({
+      deer: 30, rabbit: 101, boar: 20, fox: 6, wolf: 5, songbird: 60, crow: 14, gull: 18, duck: 17, fish: 78, squirrel: 12, ibex: 8, heron: 4,
+    });
     for (const m of marks) {
       for (const r of m.rows) {
         expect(r.count, `${r.kind}, ${m.label}`).toBeLessThanOrEqual(r.cap);
         expect(r.count + r.away, `${r.kind}, ${m.label}`).toBeGreaterThanOrEqual(2);
       }
     }
+    // All together they are never more than the country has room for, and it is never half empty at its fullest.
     const most = Math.max(...marks.map((m) => m.rows.reduce((n, r) => n + r.count, 0)));
-    expect(most).toBeLessThan(352);
+    expect(most).toBeLessThanOrEqual(start.reduce((n, r) => n + r.cap, 0));
     expect(most).toBeGreaterThan(250);
   });
 
@@ -133,8 +136,9 @@ describe(`${YEARS} simulated ${YEARS === 1 ? 'year' : 'years'} of the whole ecos
     const end = (marks.at(-1) as Mark).rows;
     expect(of(end, 'rabbit').killed).toBeGreaterThan(30);
     expect(of(end, 'deer').killed + of(end, 'boar').killed).toBeGreaterThan(3);
-    expect(rig.eco.stats().kills.fox).toBe(of(end, 'rabbit').killed);
-    expect(rig.eco.stats().kills.wolf).toBe(of(end, 'deer').killed + of(end, 'boar').killed);
+    // Every animal a hunter took is a kill some hunter made: foxes the small game, wolves the big.
+    expect(rig.eco.stats().kills.fox).toBe(of(end, 'rabbit').killed + of(end, 'squirrel').killed);
+    expect(rig.eco.stats().kills.wolf).toBe(of(end, 'deer').killed + of(end, 'boar').killed + of(end, 'ibex').killed);
     expect(end.reduce((n, r) => n + r.oldAge, 0)).toBeGreaterThan(20);
     // Fish are born and die with their stock; nobody fished, so none were landed.
     expect(of(end, 'fish').hunted).toBe(0);

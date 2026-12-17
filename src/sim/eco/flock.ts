@@ -5,24 +5,26 @@
 // flocks that winter in the south, leaves in late autumn and returns in spring.
 // Ducks are a flock on the water, a raft: it divides as the others do, the new
 // raft taking the fresh water with most room on it, and a duck left on its own
-// goes and joins another raft.
+// goes and joins another raft. Herons are a pair or a family to a water, which
+// fish along its banks and roost in the trees by it.
 
 import { clamp } from '../../core/math';
 import { takeOff, transit, wake, wheel } from './birds';
 import { H_MEADOW, H_SEA, H_SHORE, H_WOOD, type Spot, type WaterBody } from './habitat';
-import { addGroup, bury, closeGroup, pairUp } from './population';
-import { ACT_SLEEP, CROW, DUCK, GULL, SONGBIRD, type Species } from './species';
+import { addGroup, bury, closeGroup, conceive, pairUp, readyFemale, readyMale } from './population';
+import { ACT_SLEEP, CROW, DUCK, GULL, HERON, SONGBIRD, type Species } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
 import {
   type Animal, CAUSES, DIED_AGE, DIED_HUNGER, FM_AWAY, FM_DEPART, FM_FORAGE, FM_PERCH, FM_ROOST, FM_TRANSIT, FM_WHEEL,
   type Group, MODE_FLY, WHY_SEASON,
 } from './types';
+import { bankSpot, roostBy } from './wading';
 
 /** How near the goal the flock's centre must come before it starts to land. */
 const ARRIVE = 9;
-/** The least fresh water, in columns, that ducks will settle on. */
-export const POND_MIN = 60;
+/** A heron leaves a water whose stock of fish has fallen below this share of what it carries, for one that holds more. */
+const POOR_FISHING = 0.35;
 /** A duck joining a raft is one of it once it is on the water this near the middle of them. */
 const JOIN_WITHIN = 20;
 /** Chance that a bird gone south does not come back. */
@@ -41,6 +43,10 @@ function nextActivity(e: Eco, g: Group): void {
   const hungry = g.hunger > 0.3 || rng.chance(0.35);
   if (k === DUCK) {
     duckActivity(e, g);
+    return;
+  }
+  if (k === HERON) {
+    heronActivity(e, g);
     return;
   }
   if (k === GULL) {
@@ -94,6 +100,56 @@ function carrion(e: Eco, g: Group, out: Spot): boolean {
   return found;
 }
 
+/**
+ * Herons spend the day between the edge of their water, where they fish, and
+ * the trees by it. A water that has been fished thin is left for one that
+ * holds more, and now and then they try another anyway.
+ */
+function heronActivity(e: Eco, g: Group): void {
+  const sp = g.sp;
+  const spot = e.spot;
+  let body = g.body;
+  if (!body) return;
+  const share = (b: WaterBody): number => (b.capacity > 0 ? b.stock / b.capacity : 0);
+  if ((share(body) < POOR_FISHING && g.hunger > 0.4) || e.rng.chance(0.04)) {
+    let best = body;
+    for (const b of e.habitat.bodies) if (!b.sea && b.area >= sp.pond && share(b) > share(best) + 0.15) best = b;
+    if (best !== body) {
+      g.body = body = best;
+      spot.x = g.hx;
+      spot.z = g.hz;
+      roostBy(e, body, spot);
+      g.hx = spot.x;
+      g.hz = spot.z;
+    }
+  }
+  if ((g.hunger > 0.25 || e.rng.chance(0.5)) && bankSpot(e, body, g.mx, g.mz, 60, spot)) transit(e, g, spot.x, spot.z, FM_FORAGE);
+  else transit(e, g, g.hx, g.hz, FM_PERCH);
+}
+
+/**
+ * Herons fish apart and breed where they can: a hen whose own water has no
+ * cock ready takes one from another. Two birds to a water is too few for the
+ * sexes to fall out right by chance.
+ */
+function pairHerons(e: Eco, g: Group): void {
+  const f = readyFemale(e, g);
+  if (!f) return;
+  for (const m of g.members) {
+    if (!readyMale(e, m)) continue;
+    conceive(e, f, m);
+    return;
+  }
+  for (const o of e.groups) {
+    if (o === g || o.gone || o.sp !== g.sp) continue;
+    for (const m of o.members) {
+      if (m.mode === MODE_FLY || !readyMale(e, m)) continue;
+      conceive(e, f, m);
+      return;
+    }
+  }
+}
+
 /** Ducks spend the day on their water, shifting about it, and now and then take a turn in the air. */
 function duckActivity(e: Eco, g: Group): void {
   const h = e.habitat;
@@ -105,7 +161,7 @@ function duckActivity(e: Eco, g: Group): void {
   // No pleasure flights while there are ducklings to mind.
   if (!ducklings && e.rng.chance(0.15)) {
     // A flight: to other fresh water if there is any, else out over the country and back.
-    const fresh = h.bodies.filter((b) => !b.sea && b !== body && b.area >= POND_MIN);
+    const fresh = h.bodies.filter((b) => !b.sea && b !== body && b.area >= g.sp.pond);
     if (fresh.length > 0 && e.rng.chance(0.5)) {
       g.body = fresh[e.rng.int(fresh.length)] as typeof body;
       h.pointIn(g.body, e.rng, spot);
@@ -128,6 +184,8 @@ function duckActivity(e: Eco, g: Group): void {
 
 function duration(e: Eco, g: Group): number {
   const k = g.sp.index;
+  // A heron stands a long while at one place.
+  if (k === HERON) return g.then === FM_FORAGE ? e.rng.range(120, 260) : e.rng.range(40, 90);
   if (g.then === FM_FORAGE) return k === DUCK ? e.rng.range(60, 140) : k === CROW ? e.rng.range(40, 90) : e.rng.range(30, 70);
   return k === CROW ? e.rng.range(30, 70) : e.rng.range(20, 50);
 }
@@ -199,7 +257,7 @@ export function updateFlock(e: Eco, g: Group): void {
     case FM_ROOST:
       // Rain keeps the birds of the woods at their roost. Not the birds of the water, which feed in it as they do
       // through the day: a wet spell would otherwise cost them every meal until it cleared.
-      if (act !== ACT_SLEEP && (!e.raining || k === DUCK || k === GULL)) nextActivity(e, g);
+      if (act !== ACT_SLEEP && (!e.raining || sp.wet)) nextActivity(e, g);
       break;
     case FM_TRANSIT:
     case FM_WHEEL: {
@@ -242,16 +300,20 @@ export function updateFlock(e: Eco, g: Group): void {
           g.mode = FM_ROOST;
           g.until = now + 60;
         } else transit(e, g, g.hx, g.hz, FM_ROOST);
-      } else if (e.raining && k !== DUCK && k !== GULL) {
+      } else if (e.raining && !sp.wet) {
         // Sit the rain out in the trees.
         if (g.mode === FM_PERCH) g.until = now + 40;
         else transit(e, g, g.hx, g.hz, FM_PERCH);
       } else nextActivity(e, g);
   }
 
-  if (flying === 0) pairUp(e, g);
-  if (size >= sp.groupMax && now >= g.nextSplit) divide(e, g);
-  else if (k === DUCK && size < sp.groupMin && now >= g.nextSplit) joinRaft(e, g);
+  if (flying === 0) {
+    if (k === HERON) pairHerons(e, g);
+    else pairUp(e, g);
+  }
+  // A family of herons stays on its water: the young do not go off to found another.
+  if (size >= sp.groupMax && now >= g.nextSplit && k !== HERON) divide(e, g);
+  else if (sp.pond > 0 && size < sp.groupMin && now >= g.nextSplit) joinRaft(e, g);
 }
 
 /** The fresh water with the most room for another raft: the most water to each duck already on it. */
@@ -259,7 +321,7 @@ function roomiestWater(e: Eco, sp: Species): WaterBody | null {
   let best: WaterBody | null = null;
   let bestRoom = 0;
   for (const b of e.habitat.bodies) {
-    if (b.sea || b.area < POND_MIN) continue;
+    if (b.sea || b.area < sp.pond) continue;
     let n = 0;
     for (const o of e.groups) if (!o.gone && o.sp === sp && o.body === b) n += o.members.length;
     const room = b.area / (n + 4);

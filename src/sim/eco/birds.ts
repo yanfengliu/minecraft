@@ -1,4 +1,4 @@
-// Songbirds, crows, gulls and (in the air) ducks, one bird at a time. What a
+// Songbirds, crows, gulls and (in the air) ducks and herons, one bird at a time. What a
 // flock is doing is decided for it as a whole (flock.ts); here each bird acts
 // on that. Perched, it roosts, rests or feeds. In the air it steers by the
 // three boid rules against its flockmates, toward the flock's goal and over
@@ -13,13 +13,14 @@ import { H_SEA, H_SHORE, H_WOOD } from './habitat';
 import { halt } from './motion';
 import { FLOAT, steerTo } from './movers';
 import { withdraw } from './population';
-import { DUCK, GULL } from './species';
+import { DUCK, GULL, HERON } from './species';
 import type { Eco } from './state';
 import { airFloor, waterTop } from './terrain';
 import {
   type Animal, FM_DEPART, FM_FORAGE, FM_PERCH, FM_ROOST, FM_TRANSIT, FM_WHEEL, type Group, MODE_FLY, ST_EAT, ST_FLY, ST_PERCH,
   ST_ROOST, WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_NIGHT, WHY_PERSON, WHY_RAIN, WHY_SEASON,
 } from './types';
+import { bankPerch, thinkHeron } from './wading';
 import { thinkDuck } from './water';
 
 // Where a bird may come down.
@@ -27,9 +28,8 @@ const P_TREE = 0;
 const P_GROUND = 1;
 const P_SHORE = 2;
 const P_WATER = 3;
-
-/** Height each species likes to keep over what is below it, by species index. */
-const ALTITUDE = [0, 0, 0, 0, 0, 5, 9, 14, 7, 0];
+/** Dry ground at the edge of the flock's own water. */
+const P_BANK = 4;
 /** Birds closer than this (squared) push apart. */
 const SEPARATION2 = 2.2 * 2.2;
 /** Ticks between a flying bird's corrections of course: coarser when cruising, finer on the way down to a perch. */
@@ -41,6 +41,7 @@ const PECK = 4;
 function landingKind(g: Group): number {
   const k = g.sp.index;
   if (k === DUCK) return P_WATER;
+  if (k === HERON) return g.then === FM_FORAGE ? P_BANK : P_TREE;
   if (k === GULL) return g.then === FM_FORAGE ? P_WATER : P_SHORE;
   return g.then === FM_FORAGE ? P_GROUND : P_TREE;
 }
@@ -49,6 +50,7 @@ function landingKind(g: Group): number {
 function findPerch(e: Eco, a: Animal, x: number, z: number, r: number, where: number): boolean {
   const w = e.world;
   const g = a.group;
+  if (where === P_BANK) return g.body !== null && bankPerch(e, a, g.body, x, z, r + 10);
   if (where === P_WATER && g.body) {
     // A duck lands on its own water, near the rest of the raft.
     for (let t = 0; t < 6; t++) {
@@ -169,6 +171,10 @@ export function thinkBird(e: Eco, a: Animal): void {
   }
   if (sp.index === DUCK) {
     thinkDuck(e, a, g);
+    return;
+  }
+  if (sp.index === HERON) {
+    thinkHeron(e, a, g);
     return;
   }
   const afloat = WATER_LEVEL[e.world.get(a.cx, a.cy, a.cz)] !== 0;
@@ -304,7 +310,7 @@ function steer(e: Eco, a: Animal, g: Group): void {
   const f2 = airFloor(w, Math.floor(a.x + a.vx * 2.4), Math.floor(a.z + a.vz * 2.4));
   if (f1 > floor) floor = f1;
   if (f2 > floor) floor = f2;
-  const want = floor + (ALTITUDE[a.sp.index] as number) * a.cruise * (g.mode === FM_DEPART ? 2 : 1);
+  const want = floor + a.sp.altitude * a.cruise * (g.mode === FM_DEPART ? 2 : 1);
   a.dvy = clamp((want - a.y) * 0.9 + lift, -2.5, 3.5);
   a.yawT = Math.atan2(a.vx, a.vz);
   // Gulls ride the air; small birds flap unless they are coming down.

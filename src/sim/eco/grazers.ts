@@ -1,20 +1,23 @@
-// Deer, rabbits and boar, one animal at a time: the animals that live on
-// plants. Where its group is feeding or lying up is decided for the group as
-// a whole (bands.ts); here each member walks there, finds its own mouthfuls
-// and eats them out of the world, runs from danger, and rests. Rabbits differ
-// in having a burrow they bolt to; boar in rooting the forest floor when there
-// is nothing green in reach.
+// Deer, ibex, rabbits, squirrels and boar, one animal at a time: the animals
+// that live on plants. Where its group is feeding or lying up is decided for
+// the group as a whole (bands.ts); here each member walks there, finds its own
+// mouthfuls and eats them out of the world, runs from danger, and rests.
+// Rabbits differ in having a burrow they bolt to, and squirrels a tree
+// (climbing.ts); boar and squirrels in turning over the forest floor for what
+// the trees have dropped.
 
 import { B } from '../../world/blocks';
 import { standCellNear } from '../../world/walk';
 import { alarmGroup, eatFood, findFood, fleeFrom, followMother, runSpeed, wait } from './brain';
+import { comeDown, goUp } from './climbing';
 import { WALK_OPT, footingOk, halt, unstick, walkTo } from './motion';
 import { changeGroup, courting, readyMale, suitFailed } from './population';
-import { BOAR, GT_WARREN } from './species';
+import { H_MEADOW } from './country';
+import { GT_WARREN } from './species';
 import type { Eco } from './state';
 import { travelTo, underWay } from './travel';
 import {
-  type Animal, GM_ALARM, GM_FEED, GM_SHELTER, GM_SLEEP, type Group, MODE_STILL, MODE_WALK, ST_COURT, ST_EAT, ST_FLEE, ST_HIDE,
+  type Animal, GM_ALARM, GM_FEED, GM_SHELTER, GM_SLEEP, type Group, MODE_CLIMB, MODE_STILL, MODE_WALK, ST_COURT, ST_EAT, ST_FLEE, ST_HIDE,
   ST_IDLE, ST_REST, ST_SEEK, ST_SLEEP, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY, WHY_FED, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER,
   WHY_NIGHT, WHY_NONE, WHY_PERSON, WHY_RAIN, WHY_STARVING,
 } from './types';
@@ -52,10 +55,17 @@ function seatZ(a: Animal): number {
 function enterBurrow(e: Eco, a: Animal, seconds: number): void {
   if (a.mode !== MODE_STILL) halt(a);
   a.state = ST_HIDE;
-  a.hidden = true;
   a.until = e.now + seconds;
   a.anim = 'idle';
+  // A squirrel's burrow is its tree: it is seen going up, and is gone from sight at the top.
+  if (!a.sp.climbs || !goUp(e, a)) a.hidden = true;
   wait(e, a, Math.max(1, Math.min(seconds, LONG_NAP)));
+}
+
+/** True when what is under an animal's feet is ground that mast lies on: leaf litter, or for a squirrel anywhere under a crown. */
+function onMast(e: Eco, a: Animal): boolean {
+  const w = e.world;
+  return w.get(a.cx, a.cy - 1, a.cz) === B.forest_floor || (a.sp.climbs && w.height(a.cx, a.cz) > a.cy + 1);
 }
 
 /** Take fright: rabbits bolt for the warren, the rest run straight away from the danger. */
@@ -78,6 +88,8 @@ export function thinkGrazer(e: Eco, a: Animal): void {
   const g = a.group;
   const now = e.now;
   a.nextThink = e.tick + sp.think + (a.id & 3);
+  // On the bark, going up or coming down: there is nothing to decide until it is off it.
+  if (a.mode === MODE_CLIMB) return;
 
   // A burrow is safe: nothing reaches a rabbit there, and it stays until all is quiet and it is time to feed.
   if (a.state === ST_HIDE) {
@@ -94,6 +106,8 @@ export function thinkGrazer(e: Eco, a: Animal): void {
       return;
     }
     a.state = ST_IDLE;
+    // A squirrel comes down the trunk it went up; with no trunk left, it is simply out.
+    if (sp.climbs && comeDown(e, a)) return;
     a.hidden = false;
   }
 
@@ -143,9 +157,9 @@ export function thinkGrazer(e: Eco, a: Animal): void {
       return;
     }
     if (a.hasFood) eatFood(e, a);
-    else if (e.mast > 0 && e.rng.float() < e.mast / e.mastCap) {
-      // What a boar turns up from the forest floor comes out of the woods' store of mast.
-      e.mast -= 1;
+    else if (sp.mast > 0 && e.mast > 0 && e.rng.float() < e.mast / e.mastCap) {
+      // What a boar or a squirrel turns up from the forest floor comes out of the woods' store of mast.
+      e.mast -= sp.mast;
       a.hunger = Math.max(0, a.hunger - sp.bite);
       e.eaten[sp.index] = (e.eaten[sp.index] as number) + 1;
     }
@@ -279,8 +293,10 @@ function feed(e: Eco, a: Animal, g: Group): void {
       }
       a.hasFood = false;
     }
-    g.misses++;
-    if (sp.index === BOAR && a.mode === MODE_STILL && e.world.get(a.cx, a.cy - 1, a.cz) === B.forest_floor && e.rng.chance(0.6)) {
+    const rooting = sp.mast > 0 && a.mode === MODE_STILL && onMast(e, a) && e.rng.chance(0.6);
+    // A squirrel with mast under its feet has not come up short: its drey need range no wider.
+    if (!rooting || !sp.climbs) g.misses++;
+    if (rooting) {
       a.why = why;
       beginEating(e, a);
       return;
@@ -288,7 +304,8 @@ function feed(e: Eco, a: Animal, g: Group): void {
     // Nothing in reach: move on and look again, round where the group feeds or, cut off from it, round where it is.
     if (a.mode !== MODE_WALK || a.state !== ST_SEEK) {
       if (alone) scatter(e, a.x, a.z, FEED_RANGE);
-      else scatter(e, g.ax, g.az, range);
+      // A squirrel keeps under the trees: the next place it tries is in its wood.
+      else if (sp.feeds === H_MEADOW || sp.groupType !== GT_WARREN || !e.habitat.pickNear(sp.feeds, g.ax, g.az, 0, range, e.rng, e.spot, 4)) scatter(e, g.ax, g.az, range);
       a.state = ST_SEEK;
       a.why = why;
       walkTo(e, a, e.spot.x, e.spot.z, sp.walk * 1.3, 1);

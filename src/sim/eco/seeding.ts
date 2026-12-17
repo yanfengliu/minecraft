@@ -8,26 +8,23 @@ import { clamp } from '../../core/math';
 import { standCellNear, standHeight } from '../../world/walk';
 import { mastCapacity } from './bands';
 import { takeOff } from './birds';
-import { POND_MIN } from './flock';
+import { treeFoot } from './climbing';
 import { denSite } from './fox';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
 import { addAnimal, addGroup } from './population';
 import {
-  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_FLOCK, GT_SCHOOL, GULL, KIND_COUNT, RABBIT, SONGBIRD, SPECIES, type Species, WILD_KINDS,
-  WOLF, type WildKind,
+  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_FLOCK, GT_SCHOOL, GULL, HERON, IBEX, KIND_COUNT, RABBIT, SONGBIRD, SPECIES, SQUIRREL,
+  type Species, WILD_KINDS, WOLF, type WildKind,
 } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
 import { type Animal, FM_PERCH, type Group } from './types';
+import { roostBy } from './wading';
 import { addFish, stockWaters } from './water';
 
 export type Populations = Partial<Record<WildKind, number>>;
 
-/** Animals in a newly made group of each species, by species index. */
-const GROUP_SIZE = [5, 8, 3.4, 1, 5, 8, 8, 12, 6, 8];
-/** Groups of one species make their homes at least this far apart, by species index. */
-const APART = [45, 28, 30, 45, 60, 30, 40, 40, 0, 0];
 /** Fewer than this many of a species cannot keep it going. */
 const VIABLE = 2;
 /** Days a species stays below that before others of its kind wander in. */
@@ -51,14 +48,18 @@ function carrying(e: Eco): number[] {
   if (wood > 0.1 && meadow > 0.3) out[CROW] = clamp(Math.round((meadow + wood) / 5), 1, 2) * 8;
   if (sea > 0.2 && hectares(H_SHORE) > 0.02) out[GULL] = clamp(Math.round(sea / 0.8), 1, 2) * 12;
   let ducks = 0;
-  for (const b of ponds(e)) ducks += clamp(Math.round(b.area / 45), 3, 9);
+  for (const b of waters(e, SPECIES[DUCK] as Species)) ducks += clamp(Math.round(b.area / 45), 3, 9);
   out[DUCK] = ducks;
+  // A drey to each quarter hectare of wood or so, a small herd to the high ground, and a pair of herons to a water.
+  if (wood > 0.1) out[SQUIRREL] = clamp(Math.round(wood / 0.25), 1, 10) * 3;
+  if (high > 0.15) out[IBEX] = clamp(Math.round(high / 0.8), 1, 3) * 4;
+  out[HERON] = waters(e, SPECIES[HERON] as Species).length * 2;
   return out;
 }
 
-/** The fresh waters big enough for ducks, largest first, three at most. */
-function ponds(e: Eco): WaterBody[] {
-  return e.habitat.bodies.filter((b) => !b.sea && b.area >= POND_MIN).sort((a, b) => b.area - a.area || a.id - b.id).slice(0, 3);
+/** The fresh waters big enough for a kind of water bird, largest first, three at most. */
+function waters(e: Eco, sp: Species): WaterBody[] {
+  return e.habitat.bodies.filter((b) => !b.sea && b.area >= sp.pond).sort((a, b) => b.area - a.area || a.id - b.id).slice(0, 3);
 }
 
 /** Stock the world: called once, when the simulation is made. */
@@ -76,7 +77,7 @@ export function seed(e: Eco, wanted: Populations): void {
     const n = asked === undefined ? (natural[k] as number) : Math.max(0, Math.round(asked));
     const made = settle(e, sp, n);
     e.cap[k] = made > 0 ? Math.max(sp.capMin, Math.ceil(made * sp.capFactor)) : 0;
-    e.maxGroups[k] = Math.max(e.groupCount[k] as number, Math.ceil((e.cap[k] as number) / (GROUP_SIZE[k] as number)));
+    e.maxGroups[k] = Math.max(e.groupCount[k] as number, Math.ceil((e.cap[k] as number) / sp.groupSize));
   }
 
   let slots = 0;
@@ -98,25 +99,35 @@ function settle(e: Eco, sp: Species, n: number): number {
     // Ducks go where the fresh water is, shared between the ponds by their size. A pond whose share would be
     // a duck on its own gets none (nothing comes of one alone), and the largest water takes what is left over,
     // in as many rafts as that makes.
-    const waters = ponds(e);
+    const ponds = waters(e, sp);
     let area = 0;
-    for (const b of waters) area += b.area;
+    for (const b of ponds) area += b.area;
     let left = n;
-    for (let i = waters.length - 1; i >= 1 && left > 0; i--) {
-      const b = waters[i] as WaterBody;
+    for (let i = ponds.length - 1; i >= 1 && left > 0; i--) {
+      const b = ponds[i] as WaterBody;
       const share = Math.min(left, sp.groupMax, Math.round((n * b.area) / area));
       if (share < sp.groupMin) continue;
       made += newGroup(e, sp, share, b);
       left -= share;
     }
-    while (waters.length > 0 && left > 0) {
+    while (ponds.length > 0 && left > 0) {
       const share = Math.min(left, sp.groupMax);
-      made += newGroup(e, sp, share, waters[0] as WaterBody);
+      made += newGroup(e, sp, share, ponds[0] as WaterBody);
       left -= share;
     }
     return made;
   }
-  const size = GROUP_SIZE[k] as number;
+  if (k === HERON) {
+    // A pair to each water, the largest first, and round again if more were asked for.
+    const ponds = waters(e, sp);
+    for (let i = 0, left = n; left > 0 && ponds.length > 0; i++) {
+      const share = Math.min(left, sp.groupSize);
+      made += newGroup(e, sp, share, ponds[i % ponds.length] as WaterBody);
+      left -= share;
+    }
+    return made;
+  }
+  const size = sp.groupSize;
   const groups = n <= 0 ? 0 : Math.max(1, Math.round(n / size));
   for (let i = 0; i < groups; i++) {
     // Spread the animals over the groups as evenly as whole numbers allow.
@@ -126,19 +137,6 @@ function settle(e: Eco, sp: Species, n: number): number {
   return made;
 }
 
-/** The habitat a species makes its home in, with fallbacks for country that lacks it. */
-function homeClasses(k: number): number[] {
-  switch (k) {
-    case DEER: return [H_MEADOW, H_WOOD];
-    case RABBIT: return [H_MEADOW];
-    case BOAR: return [H_WOOD, H_MEADOW];
-    case FOX: return [H_WOOD, H_MEADOW];
-    case WOLF: return [H_HIGH, H_WOOD, H_MEADOW];
-    case GULL: return [H_SHORE, H_SEA];
-    default: return [H_WOOD, H_MEADOW];
-  }
-}
-
 function standY(e: Eco, x: number, z: number, y: number): number {
   return standCellNear(e.world, Math.floor(x), Math.floor(z), y, 3, WALK_OPT);
 }
@@ -146,18 +144,19 @@ function standY(e: Eco, x: number, z: number, y: number): number {
 /**
  * Choose a home for a new group: a spot of the right habitat, outside avoided
  * areas, where a walker can stand, as far as may be from others of its kind.
- * Wolves want the remotest spot there is.
+ * Wolves want the remotest spot there is, and squirrels the foot of a tree.
  */
 function homeSite(e: Eco, sp: Species, out: Spot): boolean {
   const h = e.habitat;
   const k = sp.index;
   const walker = sp.fly === 0;
   const spot = e.spot;
-  const apart = APART[k] as number;
+  const apart = sp.apart;
   let best = -1;
-  for (const cls of homeClasses(k)) {
+  for (const cls of sp.home) {
     for (let t = 0; t < 30; t++) {
       if (!h.pick(cls, e.rng, spot) || h.inAvoid(spot.x, spot.z) || !h.inWorld(spot.x, spot.z, 6)) continue;
+      if (sp.climbs && !treeFoot(e, spot.x, spot.z, 5, spot)) continue;
       let y = spot.y;
       if (walker) {
         // On open ground: a den in a hollow under a pine would be a home nothing could walk out of.
@@ -225,8 +224,11 @@ function launch(e: Eco, a: Animal, x: number, z: number): void {
 function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): number {
   const k = sp.index;
   const home: Spot = { x: 0, y: 0, z: 0 };
-  if (body) e.habitat.pointIn(body, e.rng, home);
-  else if (!homeSite(e, sp, home)) return 0;
+  if (body) {
+    e.habitat.pointIn(body, e.rng, home);
+    // Herons roost in the trees by their water, not on it.
+    if (k === HERON) roostBy(e, body, home);
+  } else if (!homeSite(e, sp, home)) return 0;
   // A fox digs in by its rabbits: the spot found is where it starts looking from.
   if (k === FOX) denSite(e, home.x, home.z, null, home);
   const g = addGroup(e, sp);
@@ -284,7 +286,7 @@ export function arrivals(e: Eco, lowDays: Int32Array): void {
       }
     }
     if (n === 0) {
-      if (k === DUCK) for (const b of ponds(e).slice(0, 1)) n += newGroup(e, sp, sp.arrive, b);
+      if (sp.pond > 0) for (const b of waters(e, sp).slice(0, 1)) n += newGroup(e, sp, sp.arrive, b);
       else if (k === FOX) for (let i = 0; i < sp.arrive; i++) n += newGroup(e, sp, 1, null);
       else n = newGroup(e, sp, sp.arrive, null);
     }

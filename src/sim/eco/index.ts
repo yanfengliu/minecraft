@@ -25,8 +25,8 @@ import { routeAnswered } from './travel';
 import { bury, isAdult, kill } from './population';
 import { type Populations, arrivals, seed } from './seeding';
 import {
-  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_FLOCK, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, KIND_COUNT, RABBIT,
-  SONGBIRD, WILD_KINDS, WOLF, type WildKind, kindIndex,
+  BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_FLOCK, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HERON, IBEX, KIND_COUNT,
+  RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
 } from './species';
 import { Eco } from './state';
 import { type Animal, DIED_AGE, DIED_HUNGER, DIED_HUNTER, DIED_PREDATOR, type Group, ST_HIDE, WHY_PERSON } from './types';
@@ -378,6 +378,9 @@ MIND[CROW] = thinkBird;
 MIND[GULL] = thinkBird;
 MIND[DUCK] = thinkBird;
 MIND[FISH] = thinkFish;
+MIND[SQUIRREL] = thinkGrazer;
+MIND[IBEX] = thinkGrazer;
+MIND[HERON] = thinkBird;
 
 function think(e: Eco, a: Animal): void {
   if (!a.alive) {

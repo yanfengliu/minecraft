@@ -5,10 +5,11 @@
 
 import { WATER_SOURCE } from '../../world/blocks';
 import { SIM_DT } from '../clock';
+import { moveClimber } from './climbing';
 import { TURN, halt, moveWalker, turn } from './motion';
 import type { Eco } from './state';
 import { airFloor, surfaceNear } from './terrain';
-import { type Animal, MODE_FLY, MODE_PADDLE, MODE_STILL, MODE_SWIM, MODE_WALK } from './types';
+import { type Animal, MODE_CLIMB, MODE_FLY, MODE_PADDLE, MODE_STILL, MODE_SWIM, MODE_WALK } from './types';
 
 // Module-local copies of what the per-tick loop reads for every animal. A local constant costs nothing under any
 // bundler or test runner; an imported binding is only as cheap as the tool that linked it chose to make it.
@@ -17,6 +18,7 @@ const STILL = MODE_STILL;
 const WALK = MODE_WALK;
 const FLY = MODE_FLY;
 const SWIM = MODE_SWIM;
+const CLIMB = MODE_CLIMB;
 /** Radians a flier turns per tick: it banks more slowly than a walker turns. */
 const TURN_AIR = 0.28;
 /** Share of the gap to its wanted velocity a flier closes each tick. */
@@ -210,6 +212,7 @@ export function advance(e: Eco, think: (e: Eco, a: Animal) => void): void {
     } else if (mode === WALK) moveWalker(e, a);
     else if (mode === FLY) moveFlier(e, a);
     else if (mode === SWIM) moveSwimmer(e, a);
+    else if (mode === CLIMB) moveClimber(e, a, DT);
     else movePaddler(e, a);
   }
 }

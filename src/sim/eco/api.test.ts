@@ -326,6 +326,7 @@ describe('the inspector, the census and the history', () => {
     rig.days(0.3);
     const labels: Record<string, string> = {
       deer: 'Deer', rabbit: 'Rabbit', boar: 'Wild boar', fox: 'Fox', wolf: 'Wolf', songbird: 'Songbird', crow: 'Crow', gull: 'Gull', duck: 'Duck', fish: 'Fish',
+      squirrel: 'Squirrel', ibex: 'Ibex', heron: 'Heron',
     };
     let reasons = 0;
     for (const v of rig.living()) {

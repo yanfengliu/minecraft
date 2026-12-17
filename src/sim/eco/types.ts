@@ -19,6 +19,8 @@ export const MODE_FLY = 2;
 export const MODE_SWIM = 3;
 /** On the surface of water: ducks and resting gulls. */
 export const MODE_PADDLE = 4;
+/** On the trunk of a tree, going up or coming down: squirrels. */
+export const MODE_CLIMB = 5;
 
 // --- what an animal is doing -----------------------------------------------------
 export const ST_IDLE = 0;
@@ -45,7 +47,7 @@ export const ST_PERCH = 15;
 export const ST_ROOST = 16;
 export const ST_SWIM = 17;
 export const ST_DABBLE = 18;
-/** A rabbit in its burrow. */
+/** A rabbit in its burrow, or a squirrel up its tree. */
 export const ST_HIDE = 19;
 export const ST_DEAD = 20;
 

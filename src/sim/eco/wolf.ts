@@ -1,6 +1,6 @@
 // Wolves: one pack, kept together by its group logic. It rests at its den in
-// the highland by day; when it is hungry enough it travels at dusk to where
-// the deer and boar are, picks out the one in reach it can most easily take,
+// the highland by day; when it is hungry enough it travels at dusk to where the
+// deer, boar and ibex are, picks out the one in reach it can most easily take,
 // and runs it down, which works because wolves tire more slowly than what they
 // chase. Then the pack eats together. Now and then it takes a sheep at pasture.
 // With no prey it starves.
@@ -11,7 +11,7 @@ import { H_HIGH, H_MEADOW } from './habitat';
 import { RAID_REACH, STRIKE, denRest, denYoung, mealOf } from './hunting';
 import { footingOk, halt, unstick } from './motion';
 import { closeGroup, kill, pairUp } from './population';
-import { ACT_FEED, ACT_SLEEP, BOAR, DEER, WOLF, bit } from './species';
+import { ACT_FEED, ACT_SLEEP, BOAR, DEER, IBEX, WOLF, bit } from './species';
 import type { Eco } from './state';
 import { pursue, travelTo, underWay } from './travel';
 import {
@@ -35,7 +35,8 @@ const PLENTY = 0.45;
 const WOLF_KILLS = 0.5;
 /** How far off the pack notices deer or boar. */
 const PACK_SENSE = 30;
-const BIG_GAME = bit(DEER) | bit(BOAR);
+const BIG_GAME_KINDS = [DEER, BOAR, IBEX];
+const BIG_GAME = bit(DEER) | bit(BOAR) | bit(IBEX);
 /** A pack member this near the kill when the eating is done has had its share. */
 const FEAST_REACH = 40;
 
@@ -57,6 +58,16 @@ function leader(g: Group, x: number, z: number): Animal {
     }
   }
   return best;
+}
+
+/**
+ * True for prey a pack does not go after, and gives up on: an ibex on the
+ * high ground, where it goes and they cannot. A kid goes where its mother
+ * goes from its first day. Below the heights an ibex is a deer with horns, so
+ * what a herd risks is the time it spends feeding off them and the run back.
+ */
+function outOfReach(e: Eco, p: Animal): boolean {
+  return p.sp.crags && e.habitat.classAt(p.x, p.z) === H_HIGH;
 }
 
 function wake(e: Eco, g: Group): void {
@@ -104,7 +115,7 @@ export function updatePack(e: Eco, g: Group): void {
     const t = g.target;
     const front = t ? leader(g, t.x, t.z) : null;
     const far = t && front ? (t.x - front.x) * (t.x - front.x) + (t.z - front.z) * (t.z - front.z) > 2500 : false;
-    const lost = t ? !t.alive || far : !g.raid || g.raid.anim === 'dead';
+    const lost = t ? !t.alive || far || outOfReach(e, t) : !g.raid || g.raid.anim === 'dead';
     if (!lost && now <= g.chaseUntil && !spent) return;
     // It got away, or they ran themselves out. Rest before trying again.
     g.target = null;
@@ -166,7 +177,7 @@ export function updatePack(e: Eco, g: Group): void {
 /** Which of the pack's prey it will find today, as a mask of species bits. */
 function trails(e: Eco): number {
   let mask = 0;
-  for (const k of [DEER, BOAR]) {
+  for (const k of BIG_GAME_KINDS) {
     const cap = e.cap[k] as number;
     if (cap <= 0) continue;
     const plenty = (e.count[k] as number) / (cap * PLENTY);
@@ -175,7 +186,7 @@ function trails(e: Eco): number {
   return mask;
 }
 
-/** The deer or boar in reach that the pack would most easily bring down: near, and young, old or starving. */
+/** The game in reach that the pack would most easily bring down: near, and young, old or starving. */
 function pickQuarry(e: Eco, lead: Animal, finds: number): Animal | null {
   if (finds === 0) return null;
   const n = e.hash.collect(lead.x, lead.z, PACK_SENSE, BIG_GAME & finds, e.found);
@@ -183,6 +194,7 @@ function pickQuarry(e: Eco, lead: Animal, finds: number): Animal | null {
   let bestScore = Infinity;
   for (let i = 0; i < n; i++) {
     const p = e.found[i] as Animal;
+    if (outOfReach(e, p)) continue;
     const dx = p.x - lead.x;
     const dz = p.z - lead.z;
     const score = (dx * dx + dz * dz) * vigour(e, p);
@@ -207,11 +219,13 @@ function huntingCountry(e: Eco, g: Group): void {
   let bestW = 0;
   for (const other of e.groups) {
     const k = other.sp.index;
-    if (other.gone || (k !== DEER && k !== BOAR) || other.members.length === 0 || !(g.finds & bit(k))) continue;
+    if (other.gone || !(BIG_GAME & bit(k)) || other.members.length === 0 || !(g.finds & bit(k))) continue;
     // No trail leads across water the pack cannot cross.
     if (h.crossesWater(g.mx, g.mz, other.mx, other.mz)) continue;
     const dx = other.mx - g.mx;
     const dz = other.mz - g.mz;
+    // Nor up onto the heights after a herd that is safe there.
+    if (other.sp.crags && h.classAt(other.mx, other.mz) === H_HIGH) continue;
     const w = (other.members.length * e.rng.float()) / (60 + Math.sqrt(dx * dx + dz * dz));
     if (w > bestW) {
       bestW = w;

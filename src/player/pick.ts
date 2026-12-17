@@ -10,7 +10,7 @@ import type { EntityKind, EntityView } from '../sim/api';
  */
 export const CREATURE_HEIGHT: Record<EntityKind, number> = {
   villager: 1.8, child: 1.8, sheep: 0.9, cow: 1.3, chicken: 0.5, deer: 1.45, rabbit: 0.45, fox: 0.6, wolf: 0.95, boar: 0.85,
-  songbird: 0.3, crow: 0.35, gull: 0.35, duck: 0.4, fish: 0.3,
+  songbird: 0.3, crow: 0.35, gull: 0.35, duck: 0.4, fish: 0.3, squirrel: 0.3, ibex: 1.15, heron: 1.1,
 };
 
 interface Point {

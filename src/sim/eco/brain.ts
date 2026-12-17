@@ -7,7 +7,7 @@ import { B, SOLID } from '../../world/blocks';
 import { DAY_SECONDS } from '../clock';
 import { halt, walkTo } from './motion';
 import { birth, grow, kill } from './population';
-import { BOAR, CROW, DEER, DUCK, GT_BAND, GT_WARREN, GULL, RABBIT, SONGBIRD, bit } from './species';
+import { GT_BAND, GT_WARREN, GULL, WATCHFUL } from './species';
 import type { Eco } from './state';
 import { FOOD } from './terrain';
 import { pursue } from './travel';
@@ -49,8 +49,6 @@ function notices(e: Eco, p: Animal): boolean {
   const t = n >= MANY ? 1 : n <= FEW ? 0 : (n - FEW) / (MANY - FEW);
   return e.rng.chance(NOTICE_FEW + (NOTICE_MANY - NOTICE_FEW) * t);
 }
-/** Species that are somebody's prey and so watch for hunters. */
-export const PREY = bit(DEER) | bit(RABBIT) | bit(BOAR);
 
 /** Offsets of the 5 x 5 block around a cell, nearest first, as (dx, dz) pairs. */
 const RING: number[] = [];
@@ -137,6 +135,9 @@ export function runSpeed(e: Eco, a: Animal): number {
   return a.sp.run * vigour(e, a);
 }
 
+/** The turns from straight away, in radians, that an animal running for the heights weighs. */
+const UPHILL = [-1.1, -0.55, 0, 0.55, 1.1];
+
 /** Tell an animal that there is danger at (x, z): a hunter, or a person. It reacts at once. */
 export function alarm(e: Eco, a: Animal, x: number, z: number, why: number): void {
   a.alarmUntil = e.now + 4;
@@ -169,7 +170,7 @@ export function alarmGroup(e: Eco, g: Group, x: number, z: number, why: number):
  * few times on the way in, is what decides whether a stalk comes off.
  */
 export function scare(e: Eco, hunter: Animal, running: boolean): void {
-  const n = e.hash.collect(hunter.x, hunter.z, 24, PREY, e.found);
+  const n = e.hash.collect(hunter.x, hunter.z, 24, WATCHFUL, e.found);
   for (let i = 0; i < n; i++) {
     const p = e.found[i] as Animal;
     if (p.state === ST_HIDE || p.alarmUntil > e.now + 2) continue;
@@ -189,8 +190,20 @@ export function scare(e: Eco, hunter: Animal, running: boolean): void {
 
 /** Run from (fx, fz). */
 export function fleeFrom(e: Eco, a: Animal, fx: number, fz: number, why: number): void {
-  const ang = Math.atan2(a.x - fx, a.z - fz) + e.rng.range(-0.5, 0.5);
+  const away = Math.atan2(a.x - fx, a.z - fz);
+  let ang = away + e.rng.range(-0.5, 0.5);
   const dist = a.sp.flight * 1.5 + 10;
+  if (a.sp.crags) {
+    // An ibex makes for the heights: of the ways that lead off from the danger, the one that ends highest.
+    const map = e.trails.map;
+    let top = map.levelAt(Math.floor(a.x + Math.sin(ang) * dist), Math.floor(a.z + Math.cos(ang) * dist));
+    for (const turn of UPHILL) {
+      const y = map.levelAt(Math.floor(a.x + Math.sin(away + turn) * dist), Math.floor(a.z + Math.cos(away + turn) * dist));
+      if (y <= top) continue;
+      top = y;
+      ang = away + turn;
+    }
+  }
   const speed = runSpeed(e, a);
   a.state = ST_FLEE;
   a.why = why;
@@ -305,24 +318,17 @@ export function followMother(e: Eco, a: Animal): boolean {
 
 /** Share of the day a bird must spend feeding to hold its weight when food is plentiful. */
 const FEED_SHARE = 0.2;
-/** How much there is for each kind of bird to find, by season: winter is lean. */
-const SUPPLY: Record<number, readonly number[]> = {
-  [SONGBIRD]: [1.2, 1.3, 1.1, 0.8],
-  [CROW]: [1.1, 1.1, 1.1, 0.9],
-  [GULL]: [1, 1, 1, 0.9],
-  [DUCK]: [1.2, 1.2, 1, 0.85],
-};
 /** Fish a gull takes from the sea for each unit of hunger it sates. */
 const GULL_CATCH = 1.2;
 
 /**
  * A bird feeds for `seconds`: seeds and insects for the land birds, whatever
  * the water offers for ducks. What it finds is not a block in the world, so it
- * is simply worth more or less with the season.
+ * is simply worth more or less with the season (`Species.supply`: winter is lean).
  */
 export function forage(e: Eco, a: Animal, seconds: number): void {
   const sp = a.sp;
-  const supply = (SUPPLY[sp.index] as readonly number[])[e.season] as number;
+  const supply = sp.supply ? (sp.supply[e.season] as number) : 1;
   let got = (sp.hungerPerDay / (DAY_SECONDS * FEED_SHARE)) * seconds * supply;
   if (sp.index === GULL) {
     // Gulls feed from the sea: a fished-out coast feeds few, and what they take comes off the stock.

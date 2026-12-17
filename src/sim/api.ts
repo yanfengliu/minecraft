@@ -16,12 +16,12 @@ import type { WeatherView } from './weather';
 
 export const ENTITY_KINDS = [
   'villager', 'child', 'sheep', 'cow', 'chicken', 'deer', 'rabbit', 'fox', 'wolf', 'boar',
-  'songbird', 'crow', 'gull', 'duck', 'fish',
+  'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 export const ANIM_STATES = [
-  'idle', 'walk', 'run', 'work', 'eat', 'sleep', 'sit', 'talk', 'swim', 'fly', 'glide', 'dead',
+  'idle', 'walk', 'run', 'work', 'eat', 'sleep', 'sit', 'talk', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend',
 ] as const;
 export type AnimState = (typeof ANIM_STATES)[number];
 
@@ -29,7 +29,7 @@ export interface EntityView {
   /** Unique across all simulations for the life of the world. Village ids are below 100000; wildlife ids start there. */
   id: number;
   kind: EntityKind;
-  /** Appearance seed, stable for life: picks build, colours, hat. */
+  /** Appearance seed, stable for life: picks build, colours, hat. For a wild animal the lowest bit is its sex, set for a male. */
   look: number;
   /** For villagers: index into the village simulation's profession list. Otherwise 0. */
   role: number;

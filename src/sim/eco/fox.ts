@@ -16,7 +16,7 @@ import { H_MEADOW, H_WOOD, type Spot } from './habitat';
 import { RAID_REACH, STRIKE, denRest, denYoung, mealOf, scatter } from './hunting';
 import { footingOk, halt, unstick, walkTo } from './motion';
 import { addGroup, closeGroup, conceive, isAdult, kill, readyFemale, readyMale } from './population';
-import { ACT_FEED, ACT_SLEEP, FOOD_BERRY, FOX, RABBIT, bit } from './species';
+import { ACT_FEED, ACT_SLEEP, FOOD_BERRY, FOX, RABBIT, SQUIRREL, bit } from './species';
 import type { Eco } from './state';
 import { pursue, travelTo, underWay } from './travel';
 import {
@@ -40,6 +40,8 @@ const POUNCE = 3.2;
 const WORTH_STALKING = 3;
 /** How far off a fox notices a rabbit. */
 const FOX_SENSE = 22;
+/** What a fox takes: rabbits, and a squirrel it catches on the ground. */
+const SMALL_GAME = bit(RABBIT) | bit(SQUIRREL);
 /** How far from its den a fox goes after rabbits. */
 const HUNT_RANGE = 150;
 /** A den with no warren worth stalking this near is given up. */
@@ -259,14 +261,18 @@ function huntAlone(e: Eco, a: Animal): void {
   wait(e, a, 1);
 }
 
-/** The nearest rabbit a fox can see that is above ground and belongs to a warren worth its while. */
+/**
+ * The nearest rabbit a fox can see that is above ground and belongs to a warren
+ * worth its while, or the nearest squirrel that is on the ground: a fox does
+ * not go looking for squirrels, but it takes one it comes on.
+ */
 function rabbitInReach(e: Eco, a: Animal): Animal | null {
-  const n = e.hash.collect(a.x, a.z, FOX_SENSE, bit(RABBIT), e.found);
+  const n = e.hash.collect(a.x, a.z, FOX_SENSE, SMALL_GAME, e.found);
   let best: Animal | null = null;
   let bestD = Infinity;
   for (let i = 0; i < n; i++) {
     const p = e.found[i] as Animal;
-    if (p.state === ST_HIDE || p.group.members.length < WORTH_STALKING) continue;
+    if (p.state === ST_HIDE || (p.sp.index === RABBIT && p.group.members.length < WORTH_STALKING)) continue;
     const d = (p.x - a.x) * (p.x - a.x) + (p.z - a.z) * (p.z - a.z);
     if (d < bestD) {
       bestD = d;

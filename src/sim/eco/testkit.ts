@@ -17,7 +17,9 @@ import { FOOD, countFloor } from './terrain';
 export const TICKS_PER_DAY = Math.round(DAY_SECONDS / SIM_DT);
 
 /** No animals at all: for tests of the plants alone, which then run very fast. */
-export const NO_ANIMALS: Populations = { deer: 0, rabbit: 0, boar: 0, fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0 };
+export const NO_ANIMALS: Populations = {
+  deer: 0, rabbit: 0, boar: 0, fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0, squirrel: 0, ibex: 0, heron: 0,
+};
 
 /**
  * A number from the environment, for runs longer than the default. The source

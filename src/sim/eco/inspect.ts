@@ -4,7 +4,7 @@
 
 import type { InspectInfo } from '../api';
 import { DAY_SECONDS, DAYS_PER_SEASON, DAYS_PER_YEAR } from '../clock';
-import { BOAR, FISH, GT_SOLO } from './species';
+import { FISH, GT_SOLO, HERON } from './species';
 import type { Eco } from './state';
 import {
   type Animal, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT, ST_IDLE,
@@ -71,8 +71,12 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   const lines: string[] = [];
 
   let doing = DOING[a.state] ?? 'Idle';
-  if (a.state === ST_EAT && sp.index === BOAR && !a.hasFood) doing = 'Rooting in the leaf litter';
+  if (a.state === ST_EAT && sp.mast > 0 && !a.hasFood) doing = sp.climbs ? 'Eating what the trees have dropped' : 'Rooting in the leaf litter';
+  if (a.state === ST_HIDE && sp.climbs) doing = a.hidden ? 'Up its tree' : 'Going up its tree';
+  if (a.state === ST_FLEE && sp.crags && e.trails.map.levelAt(Math.floor(a.gx), Math.floor(a.gz)) > a.cy) doing = 'Making for the heights';
   if (a.state === ST_SWIM && sp.index !== FISH) doing = 'Paddling';
+  if (sp.index === HERON && a.state === ST_HUNT) doing = 'Watching the water';
+  if (sp.index === HERON && a.state === ST_EAT) doing = 'Striking at a fish';
   lines.push(`${doing}.`);
   const why = a.alive ? WHY[a.why] : undefined;
   if (why) lines.push(why);

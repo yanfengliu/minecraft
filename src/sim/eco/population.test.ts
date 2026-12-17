@@ -3,6 +3,7 @@ import { B } from '../../world/blocks';
 import { FOOD_FLOWER, FOOD_GRASS } from './species';
 import { FOOD, floorCellY } from './terrain';
 import { NO_ANIMALS, countForage, makeRig } from './testkit';
+import type { Animal } from './types';
 
 const only = (populations: Record<string, number>, immigration = false): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration },
@@ -131,5 +132,23 @@ describe('hunters and the hunted', () => {
     // A species that was left out on purpose is not brought in.
     expect(rig.row('deer').arrived).toBe(0);
     expect(rig.count('deer')).toBe(0);
+  });
+});
+
+describe('what is drawn of an animal', () => {
+  it('carries its sex in the lowest bit of its looks, whether it was stocked or born', () => {
+    const rig = makeRig({ startDay: 0, weather: 'clear' });
+    rig.days(5);
+    let males = 0;
+    let females = 0;
+    for (const v of rig.eco.views) {
+      const a = v as unknown as Animal;
+      expect((a.look & 1) === 1, `${a.sp.kind} #${a.id}`).toBe(!a.female);
+      if (a.female) females++;
+      else males++;
+    }
+    expect(males).toBeGreaterThan(60);
+    expect(females).toBeGreaterThan(60);
+    expect(rig.eco.census().reduce((n, r) => n + r.births, 0)).toBeGreaterThan(20);
   });
 });

@@ -163,7 +163,7 @@ describe('when the clock is set rather than stepped', () => {
   });
 
   it('a doe in young before the clock is put forward is still in young after, and drops them when her time comes', () => {
-    const rig = makeRig({ startDay: 0, eco: { populations: { fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0 }, immigration: false } });
+    const rig = makeRig({ startDay: 0, eco: { populations: { fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0, squirrel: 0, ibex: 0, heron: 0 }, immigration: false } });
     rig.days(1);
     const carrying = (): EntityView[] => rig.living('rabbit').filter((v) => rig.eco.inspect(v.id)?.lines.includes('Carrying young.'));
     const does = carrying();

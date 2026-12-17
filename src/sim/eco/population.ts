@@ -48,7 +48,8 @@ export function addGroup(e: Eco, sp: Species): Group {
 export function addAnimal(e: Eco, sp: Species, g: Group, ageDays: number, female: boolean): Animal {
   const a = new Animal(sp, g);
   a.id = e.nextId++;
-  a.look = e.rng.u32();
+  // The lowest bit of its looks is its sex: what is called a stag is drawn with antlers, and a doe without.
+  a.look = ((e.rng.u32() & ~1) | (female ? 0 : 1)) >>> 0;
   a.female = female;
   a.born = e.now - ageDays * DAY_SECONDS;
   a.lifespan = sp.lifespan * DAY_SECONDS * e.rng.range(0.85, 1.12);
@@ -87,6 +88,8 @@ export function kill(e: Eco, a: Animal, cause: number, carcass = CARCASS): void 
   if (!a.alive) return;
   const k = a.sp.index;
   if (a.mode === MODE_FLY) a.y = airFloor(e.world, a.cx, a.cz);
+  // One that dies up its tree falls to the foot of it.
+  else if (a.sp.climbs && a.y > a.gy) a.y = a.gy;
   halt(a);
   a.alive = false;
   a.hidden = false;

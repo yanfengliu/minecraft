@@ -11,16 +11,10 @@ import type { Rng } from '../../core/rng';
 import { B, WATER_SOURCE } from '../../world/blocks';
 import type { World } from '../../world/world';
 import type { Area } from '../api';
+import { H_COUNT, H_FRESH, H_HIGH, H_MEADOW, H_OTHER, H_SEA, H_SHORE, H_WOOD } from './country';
 import { SOFT, isCanopy } from './terrain';
 
-export const H_OTHER = 0;
-export const H_SEA = 1;
-export const H_FRESH = 2;
-export const H_SHORE = 3;
-export const H_MEADOW = 4;
-export const H_WOOD = 5;
-export const H_HIGH = 6;
-export const H_COUNT = 7;
+export { H_COUNT, H_FRESH, H_HIGH, H_MEADOW, H_OTHER, H_SEA, H_SHORE, H_WOOD } from './country';
 // Provisional classes used only while surveying.
 const T_WATER = 7;
 const T_BARE = 8;
