@@ -319,8 +319,8 @@ export class EcoSim {
       kills: by(e.kills),
       raids: by(e.raids),
       sprouted: e.flora.sprouted,
-      saplingsSeeded: e.flora.seeded,
-      treesGrown: e.flora.treesGrown,
+      saplingsSeeded: e.flora.trees.seeded,
+      treesGrown: e.flora.trees.treesGrown,
       mast: e.mast / e.mastCap,
       fishStock: stock,
     };

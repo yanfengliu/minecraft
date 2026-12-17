@@ -7,12 +7,13 @@
 // The rules only ever write to air above grass or forest floor, to plants, and
 // to berry bushes: farmland, crops, paths and anything built are never touched.
 
-import { type Rng, hash32 } from '../../core/rng';
-import { B, IS_LEAVES, IS_LOG, NATURAL, SHAPE, SHAPE_CROP, SOLID } from '../../world/blocks';
-import { SAPLING_OF, type TreeSpecies, growTree, speciesOfSapling } from '../../world/gen/trees';
+import type { Rng } from '../../core/rng';
+import { B, IS_LEAVES } from '../../world/blocks';
+import { speciesOfSapling } from '../../world/gen/trees';
 import type { World } from '../../world/world';
 import { H_WOOD } from './habitat';
-import { ALL_KINDS, FISH, FOOD_FLOWER, FOOD_GRASS, bit } from './species';
+import { Saplings } from './saplings';
+import { FOOD_FLOWER, FOOD_GRASS } from './species';
 import type { Eco } from './state';
 import { FOOD, SOFT, isCanopy } from './terrain';
 
@@ -24,25 +25,9 @@ const DRY = 0.35;
 const MAX_NEIGHBOURS = 1;
 /** A cell with no plant beside it sprouts at this share of the rate: plants spread from plants. */
 const ISOLATED = 0.5;
-/** Chance that a visited crown block drops a seed that is given a try, by season. */
-const SEEDING = [0.012, 0.006, 0.012, 0];
-/** How far a seed falls from the crown it came from. */
-const SEED_REACH = 6;
 /** Chance that a visited bush ripens, by season. */
 const RIPEN = [0, 0.35, 0.5, 0];
 const MUSHROOM = 0.02;
-/** Days a sapling stands before it can become a tree, and after which one that cannot grow dies. */
-const SAPLING_DAYS = 3;
-const SAPLING_GIVE_UP = 14;
-/** Sky light a sapling needs. */
-const SAPLING_LIGHT = 12;
-/** Ticks between one sapling becoming a tree and the next, when several are ready in the same hour. */
-const GROW_SPACING = 20;
-/** How far out from the trunk, and how far up from its foot, a crown can reach: the space kept clear of buildings. */
-const CROWN_REACH = 5;
-const CROWN_HEIGHT = 14;
-/** Woodland may spread onto grass until it covers this much more than it did at the start. */
-const WOOD_GROWTH = 1.12;
 /** One visit per tick for every this many columns of world, so each column is seen about once a day. */
 const COLUMNS_PER_VISIT = 16384;
 
@@ -80,26 +65,18 @@ const emptyTally = (): Tally => ({ visits: 0, open: 0, plants: 0, tall: 0, flowe
 export class Flora {
   /** Columns visited each tick. */
   readonly perTick: number;
-  /** Lifetime counts, for tests and the census. */
+  /** Plants sprouted over the simulation's life, for tests and the census. */
   sprouted = 0;
-  seeded = 0;
-  treesGrown = 0;
-  saplingsLost = 0;
+  /** Seeds, saplings and the trees they become. */
+  readonly trees: Saplings;
 
   private readonly e: Eco;
   private readonly world: World;
   private readonly rng: Rng;
   private readonly ripe = new Set<number>();
-  /** Known saplings: packed cell to the day each was first seen. */
-  private readonly saplings = new Map<number, number>();
-  private readonly woodLimit: number;
   private readonly window: number;
   private now: Tally = emptyTally();
   private last: Tally = emptyTally();
-  /** Kinds whose presence holds a sapling back from becoming a tree on top of them. */
-  private readonly inTheWay = ALL_KINDS & ~bit(FISH);
-  /** Saplings are being looked over, and one may yet be ready to grow. */
-  private growing = false;
 
   constructor(e: Eco, rng: Rng) {
     this.e = e;
@@ -108,7 +85,7 @@ export class Flora {
     const columns = e.world.sx * e.world.sz;
     this.perTick = Math.max(1, Math.min(48, Math.round(columns / COLUMNS_PER_VISIT)));
     this.window = this.perTick * 14400;
-    this.woodLimit = (e.habitat.total[H_WOOD] as number) * WOOD_GROWTH + 8;
+    this.trees = new Saplings(e, rng);
     // A first look round without changing anything, so the cover figures mean something from the start.
     for (let i = 0; i < 6000; i++) this.visit(rng.int(e.world.sx), rng.int(e.world.sz), false);
     this.now.visits = 6000;
@@ -125,16 +102,12 @@ export class Flora {
       this.last = this.now;
       this.now = emptyTally();
     }
-    // Once an hour the saplings are looked over, and those that are ready come up one at a time, a couple of
-    // seconds apart. Saplings come of age by the day, so several are ready in the same hour; a tree is some
-    // hundreds of block writes, each relit, and all of them in one tick was a frame a tenth of a second long.
-    if (this.e.tick % 600 === 0) this.growing = true;
-    if (this.growing && this.e.tick % GROW_SPACING === 0) this.growing = this.growSapling();
+    this.trees.tick();
   }
 
   /** The calendar was set forward or back by `days`: the saplings are no older or younger for it. */
   carry(days: number): void {
-    for (const [key, since] of this.saplings) this.saplings.set(key, since + days);
+    this.trees.carry(days);
   }
 
   cover(): PlantCover {
@@ -147,7 +120,7 @@ export class Flora {
       mushrooms: Math.round(t.mushrooms * scale),
       berryBushes: Math.round(t.bushes * scale),
       ripeBushes: this.ripe.size,
-      saplings: this.saplings.size,
+      saplings: this.trees.size,
       canopy: t.canopy / Math.max(1, t.visits),
     };
   }
@@ -167,7 +140,7 @@ export class Flora {
     let shaded = false;
     if (isCanopy(roof)) {
       t.canopy++;
-      if (act && IS_LEAVES[roof]) this.dropSeed(x, z, roof);
+      if (act && IS_LEAVES[roof]) this.trees.dropSeed(x, z, roof);
       y = h - 2;
       while (y > 0 && SOFT[w.get(x, y, z)]) y--;
       y++;
@@ -210,10 +183,7 @@ export class Flora {
       if (act && this.e.season !== AUTUMN && this.rng.chance(this.e.season === WINTER ? 0.5 : 0.25)) w.set(x, y, z, B.air);
       return;
     }
-    if (act && speciesOfSapling(c)) {
-      const key = this.key(x, y, z);
-      if (!this.saplings.has(key)) this.saplings.set(key, this.e.day);
-    }
+    if (act && speciesOfSapling(c)) this.trees.note(x, y, z);
   }
 
   private sprout(x: number, y: number, z: number): void {
@@ -309,139 +279,5 @@ export class Flora {
       }
     }
     w.set(x, y, z, this.rng.chance(0.75) ? B.mushroom_brown : B.mushroom_red);
-  }
-
-  /** A crown block may drop a seed onto open ground nearby, where it stands as a sapling. */
-  private dropSeed(x: number, z: number, leaf: number): void {
-    const e = this.e;
-    const p = SEEDING[e.season] as number;
-    if (p <= 0 || this.rng.float() >= p) return;
-    const w = this.world;
-    const tx = x + this.rng.intRange(-SEED_REACH, SEED_REACH);
-    const tz = z + this.rng.intRange(-SEED_REACH, SEED_REACH);
-    if (tx < 3 || tz < 3 || tx >= w.sx - 3 || tz >= w.sz - 3) return;
-    const ty = w.height(tx, tz);
-    const ground = w.get(tx, ty - 1, tz);
-    if (ground !== B.grass && ground !== B.forest_floor) return;
-    const c = w.get(tx, ty, tz);
-    if (c !== B.air && !(FOOD[c] & FOOD_GRASS)) return;
-    if (e.habitat.inAvoid(tx, tz)) return;
-    // Felled woodland regrows on its own soil; onto grass the woods may only creep a little, so meadows stay meadows.
-    if (ground === B.grass && (e.habitat.total[H_WOOD] as number) > this.woodLimit) return;
-    if (!this.clearForTree(tx, ty, tz)) return;
-    const species: TreeSpecies = leaf === B.birch_leaves ? 'birch' : leaf === B.pine_leaves ? 'pine' : 'oak';
-    w.set(tx, ty, tz, SAPLING_OF[species]);
-    this.saplings.set(this.key(tx, ty, tz), e.day);
-    this.seeded++;
-  }
-
-  /**
-   * A tree may stand here only with no trunk or sapling within two blocks,
-   * and nothing built, sown or paved within three: the village keeps its
-   * fields, paths and walls clear of the woods.
-   */
-  private clearForTree(x: number, y: number, z: number, spaced = true): boolean {
-    const w = this.world;
-    for (let dz = -3; dz <= 3; dz++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        const cx = x + dx;
-        const cz = z + dz;
-        const s = w.get(cx, y, cz);
-        if (spaced && Math.abs(dx) <= 2 && Math.abs(dz) <= 2 && (dx !== 0 || dz !== 0)) {
-          if (IS_LOG[s] || IS_LOG[w.get(cx, y + 1, cz)] || speciesOfSapling(s)) return false;
-        }
-        if (SHAPE[s] === SHAPE_CROP) return false;
-        if (SOLID[s] && !NATURAL[s] && !IS_LEAVES[s]) return false;
-        let g = w.get(cx, y - 1, cz);
-        if (g === B.air) g = w.get(cx, y - 2, cz);
-        if (g === B.path || g === B.farmland || g === B.farmland + 1) return false;
-        if (SOLID[g] && !NATURAL[g] && !IS_LEAVES[g]) return false;
-      }
-    }
-    return true;
-  }
-
-  /**
-   * True if anything built stands in the space the crown will open into: five
-   * blocks to every side of the trunk (a big oak's limbs reach that far), from
-   * the sapling's own level to the top of the tallest tree. Looking only at the
-   * sapling's level and below missed a house standing two blocks higher on a
-   * terrace, and the crown grew in through its walls. Other trees' wood and
-   * leaves are not building, and neither is the hillside. (Nor, to this test,
-   * is a cabin of bare logs: wood set down by hand cannot be told from a trunk.)
-   */
-  private builtInCrown(x: number, y: number, z: number): boolean {
-    const w = this.world;
-    for (let dy = 0; dy <= CROWN_HEIGHT; dy++) {
-      for (let dz = -CROWN_REACH; dz <= CROWN_REACH; dz++) {
-        for (let dx = -CROWN_REACH; dx <= CROWN_REACH; dx++) {
-          const s = w.get(x + dx, y + dy, z + dz);
-          if (SOLID[s] && !NATURAL[s] && !IS_LEAVES[s] && !IS_LOG[s]) return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  private roomToGrow(x: number, y: number, z: number): boolean {
-    const w = this.world;
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        if (dx === 0 && dz === 0) continue;
-        for (let dy = 0; dy <= 3; dy++) if (IS_LOG[w.get(x + dx, y + dy, z + dz)]) return false;
-      }
-    }
-    return true;
-  }
-
-  /**
-   * Look over the saplings and make a tree of the first that has stood its
-   * days and has room and sky. Returns true if one grew, so there may be more
-   * waiting; false once all have been looked at.
-   */
-  private growSapling(): boolean {
-    const e = this.e;
-    const w = this.world;
-    for (const [key, since] of this.saplings) {
-      const x = key % w.sx;
-      const rest = (key - x) / w.sx;
-      const z = rest % w.sz;
-      const y = (rest - z) / w.sz;
-      const species = speciesOfSapling(w.get(x, y, z));
-      if (!species) {
-        this.saplings.delete(key);
-        continue;
-      }
-      const age = e.day - since;
-      // Three to five days, fixed for each sapling by where it stands.
-      if (age < SAPLING_DAYS + (hash32(key) % 3) || e.season === WINTER) continue;
-      if (w.exposed(x, y, z) && w.skyLight(x, y, z) >= SAPLING_LIGHT && this.roomToGrow(x, y, z)) {
-        // Not while an animal is standing, or a bird perched, where the trunk and crown will be: a big oak's
-        // limbs carry leaves five blocks out from the trunk. Nor while a villager or the player is: a tree
-        // once grew round whoever stood by the sapling.
-        if (e.hash.nearest(x + 0.5, z + 0.5, 7, this.inTheWay, null, -1) || e.personNear(x + 0.5, y, z + 0.5, 7)) continue;
-        // Nor ever beside something built. Seeds do not fall there, but a sapling planted by hand against a
-        // house did become a tree, and its crown filled the rooms with leaves. Such a sapling stands its
-        // fortnight and dies, as one in deep shade does. (Other trunks near it are `roomToGrow`'s business.)
-        if (!this.clearForTree(x, y, z, false) || this.builtInCrown(x, y, z)) {
-          if (age > SAPLING_GIVE_UP) this.wither(key, x, y, z);
-          continue;
-        }
-        if (growTree(w, x, y, z, species, this.rng)) {
-          this.saplings.delete(key);
-          this.treesGrown++;
-          return true;
-        }
-      }
-      if (age > SAPLING_GIVE_UP) this.wither(key, x, y, z);
-    }
-    return false;
-  }
-
-  /** Shaded out, crowded or hemmed in by what is built: the sapling never made a tree. */
-  private wither(key: number, x: number, y: number, z: number): void {
-    this.world.set(x, y, z, B.air);
-    this.saplings.delete(key);
-    this.saplingsLost++;
   }
 }
