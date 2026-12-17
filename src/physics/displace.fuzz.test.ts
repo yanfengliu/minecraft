@@ -16,6 +16,13 @@ import { setup, totalUnits } from './testkit';
 // lost or settles for a worse place; a conclusion drawn from what was true
 // some ticks ago; work between ticks that grows with the number of blocks set
 // down; water still waiting in a world that has come to rest.
+//
+// A limit is caught here only where it takes effect in this yard of 4,000
+// cells, whose largest body of water in the gate's twelve worlds is under
+// 1,700 cells: a limit of 2,500 or 4,096 cells searched passes this test.
+// Larger bodies are held to the same rule by the scenarios in
+// displace.test.ts, the long flooded passage and the opening in a wide roof
+// among them, in the same gate.
 
 const FLOOR = 8;
 const HEIGHT = 32;
