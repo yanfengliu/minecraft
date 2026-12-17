@@ -47,6 +47,33 @@ const WING_L = I('wingL');
 const WING_R = I('wingR');
 
 /**
+ * Turn a head held on a body that the pose has tipped nose up by `tip`, so
+ * that in the world it is turned `yaw` about the upright and nodded `nod`
+ * forward. The part's turn is x first, then y, then z, about the body's own
+ * axes; a turn about the body's y on a tipped body would swing the face up
+ * and down, so the wanted turn is worked out whole and taken apart again.
+ */
+function headOnTipped(r: Float32Array, at: number, tip: number, yaw: number, nod: number): void {
+  // H = Rx(tip) * Ry(yaw) * Rx(nod), row by row.
+  const ct = Math.cos(tip), st = Math.sin(tip);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cn = Math.cos(nod), sn = Math.sin(nod);
+  // Ry(yaw) * Rx(nod), the entries that are needed: its first column and its bottom two rows.
+  const a0 = cy;
+  const a4 = cn, a5 = -sn;
+  const a6 = -sy, a7 = cy * sn, a8 = cy * cn;
+  // Rx(tip) * that.
+  const h0 = a0;
+  const h3 = -st * a6;
+  const h6 = ct * a6;
+  const h7 = st * a4 + ct * a7;
+  const h8 = st * a5 + ct * a8;
+  r[at + 1] = Math.asin(Math.max(-1, Math.min(1, -h6)));
+  r[at] = Math.atan2(h7, h8);
+  r[at + 2] = Math.atan2(h3, h0);
+}
+
+/**
  * Fill `out` for one creature. `t` is its animation clock in seconds, `seed`
  * staggers idle motion between individuals, `legs` is the model's leg length
  * in metres at scale 1.
@@ -179,6 +206,82 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
       default:
         r[NECK + 1] = s(t * 0.3 + phase) * 0.3;
         r[NECK] = s(t * 0.17 + phase) * 0.05;
+    }
+    return;
+  }
+
+  if (kind === 'hawk' || kind === 'owl') {
+    // Modelled in flight, wings spread. Down, it sits up on its perch with its wings folded along its back
+    // and its tail hanging under it, its feet where it stands and its face to the front.
+    const owl = kind === 'owl';
+    const fold = (): void => {
+      r[WING_L + 1] = -Math.PI / 2;
+      r[WING_L + 2] = Math.PI / 2;
+      r[WING_R + 1] = Math.PI / 2;
+      r[WING_R + 2] = -Math.PI / 2;
+    };
+    const sitUp = (tip: number, yaw: number, nod: number): void => {
+      out.pitch = -tip;
+      r[LEG_L] = tip;
+      r[LEG_R] = tip;
+      // Tipped about its feet, the hips go back and down; the feet are brought back under them.
+      out.lift = legs * (1 - Math.cos(tip));
+      out.shift = legs * Math.sin(tip);
+      headOnTipped(r, HEAD, tip, yaw, nod);
+    };
+    switch (anim) {
+      case 'fly':
+      case 'glide': {
+        // Slow deep beats, or held out still and a little raised when it soars.
+        const flap = anim === 'fly' ? s(t * (owl ? 6.5 : 5.5) + phase) * 0.55 - 0.05 : 0.1 + s(t * 1.1 + phase) * 0.04;
+        r[WING_L + 2] = -flap;
+        r[WING_R + 2] = flap;
+        r[LEG_L] = 1.35;
+        r[LEG_R] = 1.35;
+        r[HEAD] = 0.15;
+        break;
+      }
+      case 'run':
+        // The stoop: wings drawn back half closed, head down, the whole bird tipped toward what it is dropping on.
+        r[WING_L + 1] = -0.9;
+        r[WING_L + 2] = 0.35;
+        r[WING_R + 1] = 0.9;
+        r[WING_R + 2] = -0.35;
+        r[LEG_L] = 0.6;
+        r[LEG_R] = 0.6;
+        out.pitch = 0.5;
+        break;
+      case 'eat': {
+        // Mantled over what it caught, low, tearing at it.
+        fold();
+        r[WING_L + 2] = Math.PI / 2 - 0.45;
+        r[WING_R + 2] = -Math.PI / 2 + 0.45;
+        sitUp(0.35, 0, 0.75 + Math.abs(s(t * 3.2 + phase)) * 0.45);
+        break;
+      }
+      case 'sleep':
+        // Hunched on the perch, the head sunk.
+        fold();
+        sitUp(owl ? 1.2 : 0.95, 0, 0.45);
+        out.lift -= legs * 0.3;
+        break;
+      case 'dead':
+        fold();
+        out.roll = Math.PI / 2;
+        break;
+      case 'walk':
+        fold();
+        sitUp(0.55, 0, 0.2);
+        r[LEG_L] += s(t * 8) * 0.4;
+        r[LEG_R] -= s(t * 8) * 0.4;
+        break;
+      default: {
+        fold();
+        // A hawk looks about in short turns of the head; an owl turns its whole face slowly round, and far.
+        const yaw = owl ? s(t * 0.3 + phase) * 1.25 + s(t * 0.71 + phase * 2) * 0.25 : (Math.floor(t * 0.6 + phase) % 3 - 1) * 0.55;
+        sitUp(owl ? 1.2 : 0.95, yaw, owl ? s(t * 0.47 + phase) * 0.12 : 0.05);
+        r[TAIL] = s(t * 0.9 + phase) * 0.04;
+      }
     }
     return;
   }

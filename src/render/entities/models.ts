@@ -203,6 +203,29 @@ function eyes(parts: Part[], head: Part, spread: number, up: number, color: numb
   onPart(parts, head, 0.5, 1, 1, head.w / 2 + 0.05, up, head.d / 2 - spread, color);
 }
 
+/**
+ * The broad wing of a bird of prey, modelled spread and level from the
+ * shoulder: two thin layers, the upper side dark and the under side pale, and
+ * fingered tips dark on both. The pose folds it along the back when the bird
+ * is down. `spans` are the widths of the inner, outer and tip sections out from
+ * the shoulder; `chords` their depths front to back.
+ */
+function raptorWings(parts: Part[], shoulder: [number, number, number], spans: [number, number, number], chords: [number, number, number], upper: number, under: number, tips: number): void {
+  const [sx, sy, sz] = shoulder;
+  for (const s of [-1, 1]) {
+    const ch = s < 0 ? 'wingL' : 'wingR';
+    let out = 0;
+    for (let i = 0; i < 3; i++) {
+      const w = spans[i] as number;
+      const d = chords[i] as number;
+      const back = -(chords[0] - d) / 2 - 0.3;
+      parts.push(part(w, 0.32, d, s * sx, sy, sz, s * (out + w / 2), 0.16, back, i === 2 ? tips : upper, ch));
+      parts.push(part(w, 0.32, d, s * sx, sy, sz, s * (out + w / 2), -0.16, back, i === 2 ? tips : under, ch));
+      out += w;
+    }
+  }
+}
+
 function bird(look: number, body: [number, number, number], wing: number, colors: string[], beak: string, legs: string): Model {
   const palette = [srgb(pick(colors, look, 1)), srgb(pick(colors, look, 2)), srgb(beak), srgb(legs), srgb('#15120f')];
   const [bw, bh, bd] = body;
@@ -394,6 +417,73 @@ export function animalModel(kind: EntityKind, look: number, male = (look & 1) ==
       head(0.6, 0.6, 2.6, 1.6, -1.8, 4);
       head(2.1, 0.6, 0.6, 1.1, 1.1, 5);
       return { parts, palette, height: leg + 12 };
+    }
+    case 'hawk': {
+      // Brown above and pale below, barred across the breast, a hooked dark bill over a yellow cere, yellow legs,
+      // and the wings broad and long, pale underneath with dark fingered tips: how one looks soaring overhead.
+      const palette = [
+        srgb(pick(['#6e4c34', '#5f4330', '#7d5a3c', '#54402e'], look, 1)), srgb(pick(['#e2d3b2', '#d8c4a0', '#e8dcc0'], look, 2)),
+        srgb('#2a2420'), srgb('#d9b23a'), srgb('#15120f'), srgb('#4a3424'), srgb('#2a201a'), srgb('#8a6a4a'),
+      ];
+      const leg = 2.6;
+      const parts: Part[] = [];
+      const body = part(3.8, 3.6, 6.4, 0, leg, 0, 0, 1.8, 0, 0, 'body');
+      parts.push(body);
+      // The pale breast and underside, barred dark across.
+      onPart(parts, body, 3.5, 0.4, 5.8, 0, -1.75, 0.2, 1);
+      onPart(parts, body, 3.1, 2.2, 0.4, 0, -0.6, 3.15, 1);
+      for (const z of [-1.6, -0.2, 1.2, 2.5]) onPart(parts, body, 3.6, 0.45, 0.5, 0, -1.75, z, 5);
+      // The shoulders sit low enough that the wings, folded, lie along the flanks and not up over the back.
+      raptorWings(parts, [1.7, leg + 1.6, 1.6], [4, 3, 1.4], [4.2, 3.8, 3], 5, 1, 6);
+      parts.push(part(3.2, 0.5, 4.2, 0, leg + 2.4, -3, 0, 0, -2.1, 7, 'tail'));
+      parts.push(part(3.3, 0.55, 0.8, 0, leg + 2.4, -3, 0, 0, -3.5, 5, 'tail'));
+      for (const s of [-1, 1]) {
+        const ch = s < 0 ? 'legL' : 'legR';
+        parts.push(part(0.6, leg, 0.6, s * 0.8, leg, 0.6, 0, -leg / 2, 0, 3, ch));
+        // Feathered thighs over the top of the leg, and dark talons under it.
+        parts.push(part(1.3, 1.3, 1.5, s * 0.8, leg, 0.6, 0, -0.2, 0, 0, ch));
+        parts.push(part(1, 0.4, 1.4, s * 0.8, leg, 0.6, 0, -leg + 0.2, 0.3, 2, ch));
+      }
+      const head = part(2.5, 2.6, 2.9, 0, leg + 3, 2.8, 0, 1, 1, 0, 'head');
+      parts.push(head);
+      // A dark brow over the eyes, a pale throat, the yellow cere and the hooked bill.
+      onPart(parts, head, 2.7, 0.5, 2.1, 0, 1.2, 0.45, 5);
+      eyes(parts, head, 1, 0.45, 4);
+      onPart(parts, head, 1.7, 0.4, 1.4, 0, -1.2, 0.8, 1);
+      onPart(parts, head, 1.1, 0.55, 0.5, 0, 0.15, head.d / 2 + 0.15, 3);
+      onPart(parts, head, 0.9, 0.9, 1, 0, -0.3, head.d / 2 + 0.55, 2);
+      onPart(parts, head, 0.7, 0.8, 0.55, 0, -0.85, head.d / 2 + 0.85, 2);
+      return { parts, palette, height: leg + 7 };
+    }
+    case 'owl': {
+      // Round and big-headed, tawny and mottled, a pale disc for a face with two large dark eyes in it and a
+      // small pale bill; broad rounded wings, buff underneath, barred dark at the ends.
+      const palette = [
+        srgb(pick(['#8a5a34', '#7a5230', '#6e5e4e', '#94643c'], look, 1)), srgb('#c8a880'), srgb('#d8c4a0'), srgb('#0f0c0a'),
+        srgb('#c9b27a'), srgb('#4a3020'),
+      ];
+      const leg = 1.8;
+      const parts: Part[] = [];
+      const body = part(4.2, 4, 5.2, 0, leg, 0, 0, 2, 0, 0, 'body');
+      parts.push(body);
+      onPart(parts, body, 3.6, 0.4, 4.2, 0, -1.95, 0.4, 2);
+      for (const x of [-0.9, 0.3, 1.2]) onPart(parts, body, 0.45, 0.45, 2.4, x, -1.95, 0.6 + x * 0.3, 5);
+      raptorWings(parts, [1.9, leg + 1.8, 1.4], [3, 2.2, 1], [4, 3.6, 2.8], 0, 2, 5);
+      parts.push(part(3, 0.5, 2.4, 0, leg + 2.4, -2.4, 0, 0, -1.2, 0, 'tail'));
+      parts.push(part(3.1, 0.55, 0.5, 0, leg + 2.4, -2.4, 0, 0, -2.1, 5, 'tail'));
+      for (const s of [-1, 1]) {
+        const ch = s < 0 ? 'legL' : 'legR';
+        parts.push(part(1, leg, 1, s * 0.9, leg, 0.6, 0, -leg / 2, 0, 2, ch));
+        parts.push(part(1, 0.4, 1.3, s * 0.9, leg, 0.6, 0, -leg + 0.2, 0.3, 5, ch));
+      }
+      const head = part(4, 3.6, 3.4, 0, leg + 3.2, 2, 0, 1.6, 1.4, 0, 'head');
+      parts.push(head);
+      // The face: a pale disc, the eyes in it, the bill between them, and a darker rim round the disc.
+      onPart(parts, head, 3.6, 3.2, 0.3, 0, -0.1, head.d / 2 + 0.05, 5);
+      onPart(parts, head, 3.2, 2.8, 0.4, 0, -0.1, head.d / 2 + 0.1, 1);
+      for (const s of [-1, 1]) onPart(parts, head, 1, 1, 0.4, s * 0.8, 0.3, head.d / 2 + 0.3, 3);
+      onPart(parts, head, 0.5, 0.9, 0.5, 0, -0.5, head.d / 2 + 0.35, 4);
+      return { parts, palette, height: leg + 8 };
     }
     case 'fish': {
       const palette = [srgb(pick(['#8fa6b0', '#6f8f9a', '#a8a070', '#7a9a8a'], look, 1)), srgb('#d8dde0'), srgb('#15120f')];

@@ -244,6 +244,53 @@ describe('the creature renderer', () => {
     }
   });
 
+  it('folds a hawk\'s and an owl\'s wings down their flanks when they sit, spreads them wide in the air and draws them in to stoop', () => {
+    for (const kind of ['hawk', 'owl'] as const) {
+      const parts = animalModel(kind, 1).parts;
+      const wings = parts.map((p, i) => ({ p, i })).filter(({ p }) => p.channel === 'wingL' || p.channel === 'wingR');
+      expect(wings.length, kind).toBe(12);
+      const body = parts.findIndex((p) => p.channel === 'body');
+      const head = parts.findIndex((p) => p.channel === 'head');
+      const span = (boxes: Box[]): number => {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const { i } of wings) {
+          const b = boxes[i]!;
+          const half = [0, 1, 2].reduce((sum, c) => sum + Math.abs(b.rows[0]![c]!) / 2, 0);
+          lo = Math.min(lo, b.x - half);
+          hi = Math.max(hi, b.x + half);
+        }
+        return hi - lo;
+      };
+      const bodyWidth = parts[body]!.w / 16;
+      const bodyLength = parts[body]!.d / 16;
+      for (const anim of ['idle', 'eat', 'sleep'] as const) {
+        const boxes = animal(kind, 1, anim);
+        // Flat against the bird: the pair is hardly wider than it is.
+        expect(span(boxes), `${kind} ${anim}`).toBeLessThan(bodyWidth + 0.15);
+        // Down the flanks, not hunched up round the back: every wing's top edge a few centimetres under the line of
+        // the back. (Eating, the head is down at the kill and the wings hood over it.)
+        if (anim === 'eat') continue;
+        const back = 2 * boxes[body]!.y - boxes[body]!.low;
+        for (const { i } of wings) expect(2 * boxes[i]!.y - boxes[i]!.low, `${kind} ${anim}`).toBeLessThan(back - 0.04);
+      }
+      // Sitting, it is upright: the head is well above the body.
+      const idle = animal(kind, 1, 'idle');
+      expect(idle[head]!.y - idle[body]!.y, kind).toBeGreaterThan(0.15);
+      let glide = 0;
+      for (const anim of ['fly', 'glide'] as const) {
+        // At the level of a beat, which comes somewhere in any stretch this long.
+        let widest = 0;
+        for (let t = 0; t < 1.2; t += 0.05) widest = Math.max(widest, span(animal(kind, 1, anim, t)));
+        expect(widest, `${kind} ${anim}`).toBeGreaterThan(bodyLength * 2.5);
+        expect(widest, `${kind} ${anim}`).toBeGreaterThan(0.9);
+        if (anim === 'glide') glide = widest;
+      }
+      // Dropping on its quarry, the wings are half closed and swept back.
+      expect(span(animal(kind, 1, 'run')), kind).toBeLessThan(glide * 0.75);
+    }
+  });
+
   it('draws the young of a kind without what marks its male, and the grown male with it', () => {
     for (const kind of ['deer', 'ibex'] as const) {
       const hind = animal(kind, 2, 'idle').length;
