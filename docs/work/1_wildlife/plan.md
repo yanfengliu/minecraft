@@ -43,12 +43,18 @@ New species are rows in the species table with a guild mind. Per-species numbers
 
 ## Implementation steps
 
-- [ ] M1 Routes for walkers, wolves keep together, the flower cycle, and repairs for boar, ducks and foxes as the census shows them needed.
+- [x] M1 Routes for walkers, wolves keep together, the flower cycle, and repairs for boar, ducks and foxes as the census shows them needed.
 - [ ] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
 - [ ] M3 Hawk and owl.
 - [ ] M4 Bear.
 - [ ] M5 (stretch) Geese in winter, seals on the beaches.
 - [ ] Spec section 7, README, defect register and the island-level test; full gates; push.
+
+## Measured
+
+M1, three simulated years of the real island with the village (headless, 84 days, 2026-12-17): no arrivals from beyond the map and no wolf, fox, boar, deer or duck starved. Start, then the range over the three years: deer 25, 40 to 49; rabbit 80, 79 to 142; boar 14, 15 to 25; fox 6, 7 to 9; wolf 4, 4 to 5; songbird 48, 55 to 72 at home in summer (12 starved over three winters); crow 16, 25 to 28; gull 24, 32 to 36; duck 23, 35 to 42. Wolves took 14 deer and 8 boar, foxes 231 rabbits, the hunter 6 deer, 15 boar and 51 rabbits.
+
+What the census showed wrong on the way, each repaired with a test seen to fail first: sounders that bore one piglet a sow and divided into boars and sows apart; a hunter who took the half-grown and counted piglets as plenty; foxes denned out of reach of any warren; ducks that starved on wide water because they paddled more than they fed; a test for water between two places that stepped over a river running aslant.
 
 ## Outcome
 
