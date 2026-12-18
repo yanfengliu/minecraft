@@ -6,10 +6,11 @@ import type { InspectInfo } from '../api';
 import { DAY_SECONDS, DAYS_PER_SEASON, DAYS_PER_YEAR } from '../clock';
 import { FARE_BERRY, FARE_FISH, FARE_GRASS, FARE_MAST } from './bearfood';
 import { WATER_LEVEL } from '../../world/blocks';
-import { FISH, GOOSE, GT_EYRIE, GT_LAIR, GT_SOLO, HERON, OWL } from './species';
+import { afloat } from './sealplaces';
+import { FISH, GOOSE, GT_EYRIE, GT_LAIR, GT_SOLO, HERON, OWL, SEAL } from './species';
 import type { Eco } from './state';
 import {
-  type Animal, FM_DEPART, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_DEN, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT,
+  type Animal, FM_DEPART, MODE_FLY, MODE_SLIDE, MODE_STILL, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_DEN, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT,
   ST_IDLE, ST_PERCH, ST_REST, ST_ROOST, ST_SEEK, ST_SLEEP, ST_STALK, ST_SWIM, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY,
   WHY_FATTEN, WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER, WHY_NIGHT, WHY_PERSON, WHY_PREDATOR, WHY_RAIN, WHY_SEASON,
   WHY_STARVING, WHY_TIRED, WHY_WATCH, WHY_WINTER,
@@ -83,6 +84,32 @@ function gooseDoing(e: Eco, a: Animal): string | undefined {
   }
 }
 
+/** What a seal is about: on the sand, between the sand and the sea, or in the water. */
+function sealDoing(e: Eco, a: Animal): string | undefined {
+  const wet = afloat(e, a);
+  if (a.mode === MODE_SLIDE) return a.landing ? 'Hauling out onto the beach' : 'Sliding into the sea';
+  switch (a.state) {
+    case ST_SLEEP:
+      return wet ? undefined : 'Asleep on the beach';
+    case ST_REST:
+      return 'Hauled out on the beach';
+    case ST_TRAVEL:
+      return 'Humping itself down the beach';
+    case ST_FLEE:
+      return wet ? 'Diving away' : 'Making for the water';
+    case ST_HUNT:
+      return 'Diving for fish';
+    case ST_EAT:
+      return 'Eating a fish';
+    case ST_SWIM:
+      if (a.why === WHY_PERSON) return 'Watching from the water';
+      if (a.fare === FARE_FISH) return a.mode === MODE_STILL ? 'Getting its breath between dives' : 'Swimming out to fish';
+      return a.landing ? 'Swimming in to the beach' : a.mode === MODE_STILL ? 'Lying at the surface' : 'Swimming';
+    default:
+      return undefined;
+  }
+}
+
 /** What a bear is about, by what it is out after. */
 function bearDoing(a: Animal): string | undefined {
   switch (a.state) {
@@ -145,6 +172,7 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   if (sp.groupType === GT_EYRIE) doing = raptorDoing(a) ?? doing;
   if (sp.groupType === GT_LAIR) doing = bearDoing(a) ?? doing;
   if (sp.index === GOOSE) doing = gooseDoing(e, a) ?? doing;
+  if (sp.index === SEAL) doing = sealDoing(e, a) ?? doing;
   lines.push(`${doing}.`);
   const why = a.alive ? WHY[a.why] : undefined;
   if (why) lines.push(why);

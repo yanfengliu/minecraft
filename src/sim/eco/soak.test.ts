@@ -88,7 +88,7 @@ describe(`${YEARS} simulated ${YEARS === 1 ? 'year' : 'years'} of the whole ecos
     const caps = Object.fromEntries(start.map((r) => [r.kind, r.cap]));
     expect(caps).toEqual({
       deer: 30, rabbit: 101, boar: 20, fox: 6, wolf: 5, songbird: 60, crow: 14, gull: 18, duck: 17, fish: 78, squirrel: 12, ibex: 8, heron: 4,
-      hawk: 4, owl: 4, bear: 4, goose: 12,
+      hawk: 4, owl: 4, bear: 4, goose: 12, seal: 15,
     });
     for (const m of marks) {
       for (const r of m.rows) {

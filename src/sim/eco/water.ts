@@ -41,7 +41,7 @@ const OPEN_SEA_SLOTS = 2;
 const SLOTS_MAX = 32;
 const FISH_MAX = 800;
 /** How far from the water a line reaches. */
-const FISHING_REACH = 10;
+export const FISHING_REACH = 10;
 const SCHOOL_SIZE = 8;
 /** Headings a startled fish tries in turn, relative to straight away from what startled it. */
 const DART = [0, 1, -1, 2, -2, 0];

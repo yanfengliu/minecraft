@@ -4,6 +4,7 @@
 //
 // Units are sixteenths of a metre. The model stands on y = 0 facing +z.
 
+import { hash32 } from '../../core/rng';
 import type { EntityKind } from '../../sim/api';
 import { type Model, type Part, part, pick, srgb } from './boxes';
 
@@ -376,6 +377,41 @@ export function animalModel(kind: EntityKind, look: number, male = (look & 1) ==
       for (const s of [-1, 1]) onPart(parts, head, 1, 1, 0.4, s * 0.8, 0.3, head.d / 2 + 0.3, 3);
       onPart(parts, head, 0.5, 0.9, 0.5, 0, -0.5, head.d / 2 + 0.35, 4);
       return { parts, palette, height: leg + 8 };
+    }
+    case 'seal': {
+      // A seal hauled out: a long round-backed body lying on its belly, grey or grey-brown with darker spots and a
+      // paler belly; a round head with big dark eyes on a short neck and a short muzzle; small fore flippers at the
+      // sides, and the hind flippers held together behind like a tail.
+      const palette = [
+        srgb(pick(['#7d7a72', '#8b867b', '#6d6a64', '#959082', '#76706a'], look, 1)), srgb('#b9b3a5'), srgb('#46423c'), srgb('#4f4b45'),
+        srgb('#15120f'), srgb(pick(['#706d66', '#7e796e', '#625f59', '#878275', '#6a645e'], look, 1)),
+      ];
+      const parts: Part[] = [];
+      const body = part(7.6, 6, 12, 0, 0, 0, 0, 3, 0, 0, 'body');
+      parts.push(body);
+      // The shoulders, narrowing to the neck; the paler belly; the spots, scattered over the back and flanks by its looks.
+      onPart(parts, body, 6.6, 5.4, 3, 0, -0.2, 7, 0);
+      onPart(parts, body, 6.4, 0.4, 10.5, 0, -2.85, 0.4, 1);
+      for (let i = 0; i < 9; i++) {
+        const u = hash32((look * 977 + i * 131) >>> 0);
+        const z = ((u & 255) / 255 - 0.5) * 10.5;
+        const side = i % 3;
+        if (side === 0) onPart(parts, body, 1.1 + ((u >> 8) & 1) * 0.5, 0.3, 1 + ((u >> 9) & 1) * 0.6, (((u >> 10) & 255) / 255 - 0.5) * 5, 3.05, z, 2);
+        else onPart(parts, body, 0.3, 0.9 + ((u >> 8) & 1) * 0.4, 1.1, (side === 1 ? -1 : 1) * 3.85, 0.4 + ((u >> 10) & 3) * 0.5, z, 2);
+      }
+      // The hips taper back into the hind flippers, which turn together at the hips as a fish's tail does.
+      parts.push(part(5.6, 4.4, 4, 0, 2.6, -5.5, 0, -0.1, -1.6, 5, 'tail'));
+      for (const s of [-1, 1]) parts.push(part(2.2, 0.8, 3.4, 0, 2.6, -5.5, s * 1.1, -1.2, -5, 3, 'tail'));
+      // The fore flippers hang from the shoulders, swept back along the flanks.
+      parts.push(part(0.8, 2.6, 2, -3.9, 2.4, 4.6, -0.2, -1.2, 0, 3, 'legFL'));
+      parts.push(part(0.8, 2.6, 2, 3.9, 2.4, 4.6, 0.2, -1.2, 0, 3, 'legFR'));
+      // The head turns at the top of the neck: round, with a short muzzle, a dark nose and the eyes set wide and forward.
+      const head = part(5, 4.6, 4.6, 0, 3.8, 8.4, 0, 0.6, 2, 5, 'head');
+      parts.push(head);
+      onPart(parts, head, 3.2, 2.4, 2.2, 0, -0.6, 3.2, 5);
+      onPart(parts, head, 1.5, 0.8, 0.4, 0, -0.1, 4.4, 4);
+      eyes(parts, head, 1.4, 0.7, 4);
+      return { parts, palette, height: 7 };
     }
     case 'fish': {
       const palette = [srgb(pick(['#8fa6b0', '#6f8f9a', '#a8a070', '#7a9a8a'], look, 1)), srgb('#d8dde0'), srgb('#15120f')];

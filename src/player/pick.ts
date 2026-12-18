@@ -11,7 +11,7 @@ import type { EntityKind, EntityView } from '../sim/api';
 export const CREATURE_HEIGHT: Record<EntityKind, number> = {
   villager: 1.8, child: 1.8, sheep: 0.9, cow: 1.3, chicken: 0.5, deer: 1.45, rabbit: 0.45, fox: 0.6, wolf: 0.95, boar: 0.85,
   songbird: 0.3, crow: 0.35, gull: 0.35, duck: 0.4, fish: 0.3, squirrel: 0.3, ibex: 1.15, heron: 1.1, hawk: 0.55, owl: 0.5, bear: 1.1,
-  goose: 0.8,
+  goose: 0.8, seal: 0.55,
 };
 
 interface Point {
@@ -44,6 +44,12 @@ export function pickCreature(seen: readonly EntityView[], eye: Point, look: Poin
       const hz = v.z + Math.cos(v.yaw) * h;
       lo = [Math.min(v.x, hx) - r, v.y, Math.min(v.z, hz) - r];
       hi = [Math.max(v.x, hx) + r, v.y + 0.5, Math.max(v.z, hz) + r];
+    } else if (v.kind === 'seal') {
+      // A seal is long and low, and the box runs the length of it, nose to tail.
+      const ax = Math.abs(Math.sin(v.yaw)) * 0.75 * v.scale;
+      const az = Math.abs(Math.cos(v.yaw)) * 0.75 * v.scale;
+      lo = [v.x - ax - r, v.y, v.z - az - r];
+      hi = [v.x + ax + r, v.y + h, v.z + az + r];
     }
     let hit = true;
     for (let a = 0; a < 3 && hit; a++) {

@@ -9,6 +9,7 @@ import { standCellNear, standHeight } from '../../world/walk';
 import { mastCapacity } from './bands';
 import { takeOff } from './birds';
 import { treeFoot } from './climbing';
+import { chooseGround, colonySite } from './colony';
 import { denSite } from './dens';
 import { nestTree } from './eyrie';
 import { roostWater, seaRoost } from './geese';
@@ -17,9 +18,10 @@ import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type Water
 import { WALK_OPT, placeWalker } from './motion';
 import { awaySeason, sendAway } from './migration';
 import { addAnimal, addGroup } from './population';
+import { placeSeal } from './sealplaces';
 import {
-  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
-  SPECIES, SQUIRREL, type Species, WILD_KINDS, WOLF, type WildKind,
+  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SEAL,
+  SONGBIRD, SPECIES, SQUIRREL, type Species, WILD_KINDS, WOLF, type WildKind,
 } from './species';
 import type { Eco } from './state';
 import { airFloor } from './terrain';
@@ -69,6 +71,8 @@ function carrying(e: Eco): number[] {
   if (wood > 0.3 && meadow > 0.3) out[BEAR] = clamp(Math.round(wood / 10), 1, 2) * 2;
   // A skein of geese, eight or more, to every four hectares of meadow, three at most, where there is water to sleep on.
   if (meadow > 0.5 && (roostWater(e, SPECIES[GOOSE] as Species) || sea > 0.2)) out[GOOSE] = clamp(Math.round(meadow / 4), 1, 3) * 8;
+  // A colony of seals, ten or so, where there is sea and a beach on it: an island this size has room for one.
+  if (sea > 0.5 && hectares(H_SHORE) > 0.05) out[SEAL] = 10;
   return out;
 }
 
@@ -246,7 +250,7 @@ function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): numbe
     e.habitat.pointIn(body, e.rng, home);
     // Herons roost in the trees by their water, not on it.
     if (k === HERON) roostBy(e, body, home);
-  } else if (k === BEAR ? !lairSite(e, 0, 0, 0, 0, null, home) : !homeSite(e, sp, home)) return 0;
+  } else if (k === BEAR ? !lairSite(e, 0, 0, 0, 0, null, home) : k === SEAL ? !colonySite(e, sp.apart, home) : !homeSite(e, sp, home)) return 0;
   // Geese with no fresh water wide enough sleep on the sea by a meadow, or failing that on the meadow itself.
   else if (k === GOOSE) seaRoost(e, home.x, home.z, home);
   // A fox digs in by its rabbits: the spot found is where it starts looking from.
@@ -255,6 +259,8 @@ function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): numbe
   g.hx = g.ax = g.bx = g.mx = home.x;
   g.hz = g.az = g.bz = g.mz = home.z;
   g.body = body;
+  // A colony fishes the best of the sea within reach of its beach.
+  if (k === SEAL) g.body = chooseGround(e, g);
   // Every other flock of songbirds is one that winters in the south, and all geese summer in the north.
   if (k === SONGBIRD) g.migratory = (e.groupCount[k] as number) % 2 === 0;
   if (k === GOOSE) g.migratory = true;
@@ -278,7 +284,7 @@ function populate(e: Eco, g: Group, n: number, y: number): void {
     // One that sleeps the winter has laid on what the season so far would have let it.
     if (sp.hibernates) a.fat = (FAT_BY_SEASON[e.season] as number) * e.rng.range(0.8, 1.2);
     if (sp.fly > 0) launch(e, a, g.hx, g.hz);
-    else setDown(e, a, g.hx, y, g.hz, sp.index === RABBIT ? 5 : 6);
+    else if (sp.index !== SEAL || !placeSeal(e, a, g.hx, g.hz)) setDown(e, a, g.hx, y, g.hz, sp.index === RABBIT ? 5 : 6);
   }
 }
 

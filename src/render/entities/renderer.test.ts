@@ -376,6 +376,43 @@ describe('the creature renderer', () => {
     expect(sit[head]!.y).toBeGreaterThan(animal('bear', 1, 'sleep')[head]!.y + 0.05);
   });
 
+  it('draws a seal on its belly on the sand, low in the water with its head out at the surface, and level under it', () => {
+    const parts = animalModel('seal', 1).parts;
+    const body = parts.findIndex((p) => p.channel === 'body');
+    const head = parts.findIndex((p) => p.channel === 'head');
+    const flipper = parts.findIndex((p) => p.channel === 'tail' && p.d < 4);
+    const ground = AT.y;
+    const top = (b: Box): number => 2 * b.y - b.low;
+    // On the sand nothing of it is in the ground, and it lies low: its back no higher than a knee, humping along too.
+    for (const anim of ['idle', 'walk', 'run', 'sleep', 'dead'] as const) {
+      for (const t of [0, 0.3, 0.7]) {
+        const boxes = animal('seal', 1, anim, t);
+        expect(Math.min(...boxes.map((b) => b.low)), `${anim} at ${t}`).toBeGreaterThan(ground - 0.04);
+        if (anim !== 'dead') expect(top(boxes[body]!), `${anim} at ${t}`).toBeLessThan(ground + 0.5);
+      }
+    }
+    // Awake it holds its head and hind flippers up off the sand; asleep it lies flat.
+    const idle = animal('seal', 1, 'idle');
+    const sleep = animal('seal', 1, 'sleep');
+    expect(idle[head]!.y).toBeGreaterThan(sleep[head]!.y + 0.04);
+    expect(idle[flipper]!.low).toBeGreaterThan(sleep[flipper]!.low + 0.04);
+    // Afloat it is held 0.82 above the floor of the top cell of the water, whose surface is 0.18 above that: its head
+    // is out, the most of its body under, and its hind flippers down in the water.
+    const surface = ground + 0.18;
+    for (const anim of ['swim', 'eat'] as const) {
+      for (const t of [0, 0.5, 1]) {
+        const boxes = animal('seal', 1, anim, t);
+        expect(boxes[head]!.y, `${anim} at ${t}`).toBeGreaterThan(surface + 0.08);
+        expect(boxes[body]!.y, `${anim} at ${t}`).toBeLessThan(surface - 0.1);
+        expect(top(boxes[body]!), `${anim} at ${t}`).toBeLessThan(surface + 0.15);
+        expect(top(boxes[flipper]!), `${anim} at ${t}`).toBeLessThan(surface);
+      }
+    }
+    // Under the water the hind flippers sweep from side to side.
+    const xs = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map((t) => animal('seal', 1, 'dive', t)[flipper]!.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.15);
+  });
+
   it('lays no creature that lives on the ground into it, whatever it is doing, dead ones on their side included', () => {
     // A carcass was rolled onto its side about its feet and lifted a fixed hand's breadth, which left the bigger
     // beasts half in the ground. (Hawks and owls are left out of the poses they hold on a perch, whose tails hang

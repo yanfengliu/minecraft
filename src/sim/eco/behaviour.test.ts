@@ -10,13 +10,13 @@ import { airFloor } from './terrain';
 import { NO_ANIMALS, type Rig, makeRig, makeView, misplaced } from './testkit';
 import { type Animal, MODE_PADDLE } from './types';
 
-const WILD_ANIMS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend', 'sit', 'work']);
+const WILD_ANIMS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend', 'sit', 'work', 'dive']);
 /**
- * Poses only some kinds have, and which kinds: lying with its head up (the bear), and 'work', a kind's own way of
- * going about its food (a bear's forepaw raised over the water as it fishes, a goose stepping on with its bill in the
- * grass). Any other kind given one of these is drawn standing still.
+ * Poses only some kinds have, and which kinds: lying with its head up (the bear), 'work', a kind's own way of going
+ * about its food (a bear's forepaw raised over the water as it fishes, a goose stepping on with its bill in the
+ * grass), and swimming under the water (the seal). Any other kind given one of these is drawn standing still.
  */
-const OWN_ANIMS: Record<string, readonly string[]> = { sit: ['bear'], work: ['bear', 'goose'] };
+const OWN_ANIMS: Record<string, readonly string[]> = { sit: ['bear'], work: ['bear', 'goose'], dive: ['seal'] };
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
 });

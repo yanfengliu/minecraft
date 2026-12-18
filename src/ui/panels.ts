@@ -69,7 +69,7 @@ export function ledgerPanel(game: GameHost, icons: Icons): Panel {
 const UNCHANGED = new Set(['deer', 'fish', 'sheep', 'ibex']);
 const plural = (kind: string): string => (UNCHANGED.has(kind) ? kind : kind === 'wolf' ? 'wolves' : kind === 'fox' ? 'foxes' : kind === 'goose' ? 'geese' : `${kind}s`);
 /** The order the wildlife panel lists kinds in: grazers, hunters, birds, fish. A kind not named here comes last. */
-const WILD_ORDER = ['deer', 'ibex', 'boar', 'rabbit', 'squirrel', 'fox', 'wolf', 'bear', 'hawk', 'owl', 'songbird', 'crow', 'gull', 'duck', 'goose', 'heron', 'fish'];
+const WILD_ORDER = ['deer', 'ibex', 'boar', 'rabbit', 'squirrel', 'fox', 'wolf', 'bear', 'hawk', 'owl', 'songbird', 'crow', 'gull', 'duck', 'goose', 'heron', 'seal', 'fish'];
 /** Where the ones away for the season have gone: geese breed in the north, songbirds winter in the south. */
 const AWAY: Record<string, string> = { goose: 'away north for the summer' };
 const wildRank = (kind: string): number => (WILD_ORDER.indexOf(kind) + WILD_ORDER.length + 1) % (WILD_ORDER.length + 1);

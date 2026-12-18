@@ -16,12 +16,12 @@ import type { WeatherView } from './weather';
 
 export const ENTITY_KINDS = [
   'villager', 'child', 'sheep', 'cow', 'chicken', 'deer', 'rabbit', 'fox', 'wolf', 'boar',
-  'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl', 'bear', 'goose',
+  'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl', 'bear', 'goose', 'seal',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 export const ANIM_STATES = [
-  'idle', 'walk', 'run', 'work', 'eat', 'sleep', 'sit', 'talk', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend',
+  'idle', 'walk', 'run', 'work', 'eat', 'sleep', 'sit', 'talk', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend', 'dive',
 ] as const;
 export type AnimState = (typeof ANIM_STATES)[number];
 

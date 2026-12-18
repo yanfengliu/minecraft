@@ -3,7 +3,7 @@
 
 import type { AnimState, EntityKind } from '../../sim/api';
 import { type Pose, at as I } from './channels';
-import { goosePose } from './pose-shore';
+import { goosePose, sealPose } from './pose-shore';
 
 export { CHANNELS, CHANNEL_INDEX, type Pose, makePose } from './channels';
 
@@ -137,6 +137,11 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
 
   if (kind === 'goose') {
     goosePose(anim, t, phase, legs, girth, out);
+    return;
+  }
+
+  if (kind === 'seal') {
+    sealPose(anim, t, phase, girth, out);
     return;
   }
 

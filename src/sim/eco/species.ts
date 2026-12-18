@@ -13,7 +13,7 @@ import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD } from './country';
 // New kinds are added at the end: the order is the order they are stocked in, and so of the chance each draws.
 export const WILD_KINDS = [
   'deer', 'rabbit', 'boar', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl',
-  'bear', 'goose',
+  'bear', 'goose', 'seal',
 ] as const satisfies readonly EntityKind[];
 export type WildKind = (typeof WILD_KINDS)[number];
 export const KIND_COUNT = WILD_KINDS.length;
@@ -36,6 +36,7 @@ export const HAWK = 13;
 export const OWL = 14;
 export const BEAR = 15;
 export const GOOSE = 16;
+export const SEAL = 17;
 
 /** What a species is doing at this hour, by its daily habit. */
 export const ACT_FEED = 0;
@@ -53,6 +54,8 @@ export const GT_SCHOOL = 5;
 export const GT_EYRIE = 6;
 /** A lone animal with a den of its own, which a mother shares with her young: the bear. */
 export const GT_LAIR = 7;
+/** Animals that haul out together on one beach and fish the sea off it: the seals. */
+export const GT_COLONY = 8;
 
 // What a mouthful can be. A species' `diet` is a mask of these.
 export const FOOD_GRASS = 1;
@@ -159,6 +162,7 @@ export interface Species {
 const SPRING = [true, false, false, false] as const;
 const NEVER = [false, false, false, false] as const;
 const SPRING_SUMMER = [true, true, false, false] as const;
+const SUMMER = [false, true, false, false] as const;
 const WINTER = [false, false, false, true] as const;
 /** What most kinds are not: a row names only what it is. */
 const PLAIN = {
@@ -338,6 +342,19 @@ export const SPECIES: readonly Species[] = [
     diet: FOOD_GRASS, wet: true, pond: 250,
     breed: NEVER, litter: [1, 4], gestation: 0, rebreed: 0, fertility: 0.55, birthScale: 0.85, meat: 2, hide: 0,
     habit: [-0.5, 5, -5, 0.3, ACT_FEED, ACT_SLEEP], think: 14, capFactor: 1.5, capMin: 12, arrive: 8,
+  },
+  {
+    // A colony on the beach farthest from people. It lies hauled out on the sand through the middle of the day and is
+    // at sea from the evening to the morning, diving for fish that come off the stock of the sea it fishes. A cow has
+    // her pup on the beach in the summer, and it follows her in and out of the water until it is weaned. On land a
+    // seal humps itself along slowly (`walk` and `run`); in the water it is quick (seals.ts). `bite` is one fish.
+    ...PLAIN, index: SEAL, kind: 'seal', label: 'Seal', male: 'Bull', female: 'Cow', young: 'Pup', band: 'colony',
+    groupType: GT_COLONY, groupMin: 2, groupMax: 24, groupSize: 10, apart: 150, home: [H_SHORE],
+    walk: 0.45, run: 1.4, fly: 0, stamina: 60, flight: 24, wary: [0, 0],
+    lifespan: 224, mature: 28, wean: 4, hungerPerDay: 0.45, bite: 0.15, eatTime: 4,
+    diet: 0, wet: true,
+    breed: SUMMER, litter: [1, 1], gestation: 3, rebreed: 24, fertility: 0.5, birthScale: 0.55, meat: 0, hide: 0,
+    habit: [-1, 3, -2.5, 1, ACT_REST, ACT_FEED], think: 12, capFactor: 1.5, capMin: 8, arrive: 3,
   },
 ];
 

@@ -31,6 +31,8 @@ export class Eco {
   readonly hash: SpatialHash;
   readonly flora: Flora;
   readonly avoid: readonly Area[];
+  /** Where people fish from, such as the end of the village's pier: the water there is theirs, and the seals fish other water. */
+  fishing: readonly { x: number; z: number }[] = [];
   /** Routes for walkers with far to go. */
   readonly trails: Trails;
 

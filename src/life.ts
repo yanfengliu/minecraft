@@ -35,7 +35,7 @@ export class Life {
 
   constructor(world: World, clock: Clock, weather: WeatherView, rng: Rng, plan: VillagePlan | null, actions: WorldActions) {
     this.ctx = { world, clock, weather, rng, actions, player: this.player };
-    this.eco = new EcoSim(this.ctx, { avoid: plan ? keepOut(plan) : [] });
+    this.eco = new EcoSim(this.ctx, { avoid: plan ? keepOut(plan) : [], fishing: plan ? plan.dock : [] });
     this.ctx.wildlife = this.eco.wildlife;
     this.village = plan ? new VillageSim(this.ctx, plan) : null;
     if (this.village) {

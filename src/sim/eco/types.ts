@@ -21,6 +21,8 @@ export const MODE_SWIM = 3;
 export const MODE_PADDLE = 4;
 /** On the trunk of a tree, going up or coming down: squirrels. */
 export const MODE_CLIMB = 5;
+/** A short straight slide between the sand and the sea, over the edge of the water: seals. */
+export const MODE_SLIDE = 6;
 
 // --- what an animal is doing -----------------------------------------------------
 export const ST_IDLE = 0;

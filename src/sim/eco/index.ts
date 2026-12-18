@@ -23,6 +23,7 @@ import type { PlantCover } from './flora';
 import { thinkGrazer } from './grazers';
 import { STRIDE } from './habitat';
 import { inspectAnimal } from './inspect';
+import { updateColony } from './colony';
 import { updateLair } from './lair';
 import { advance } from './movers';
 import { launch } from './perch';
@@ -30,10 +31,11 @@ import type { Answer } from './trails';
 import { routeAnswered } from './travel';
 import { bury, isAdult, kill } from './population';
 import { thinkRaptor } from './raptors';
+import { thinkSeal } from './seals';
 import { type Populations, arrivals, seed } from './seeding';
 import {
-  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_BAND, GT_EYRIE, GT_FLOCK, GT_LAIR, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HAWK,
-  HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
+  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_BAND, GT_COLONY, GT_EYRIE, GT_FLOCK, GT_LAIR, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN,
+  GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SEAL, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
 } from './species';
 import { Eco } from './state';
 import { type Animal, DIED_AGE, DIED_HUNGER, DIED_HUNTER, DIED_PREDATOR, type Group, MODE_FLY, ST_HIDE, WHY_PERSON } from './types';
@@ -47,6 +49,8 @@ export { WILD_KINDS, type WildKind } from './species';
 export interface EcoOptions {
   /** Places wild animals keep out of, such as the village core. Foxes may slip in at night. */
   avoid?: Area[];
+  /** Where people fish from, such as the end of the village's pier. The water within a line's reach of them is theirs. */
+  fishing?: readonly { x: number; z: number }[];
   /**
    * How many of each kind to start with, instead of what the habitat would
    * carry. Zero leaves a species out for good; a kind not named gets its
@@ -150,6 +154,7 @@ export class EcoSim {
 
   constructor(ctx: SimContext, opts: EcoOptions = {}) {
     const e = new Eco(ctx, opts.avoid ?? [], ctx.rng.fork('eco'));
+    e.fishing = opts.fishing ?? [];
     this.e = e;
     this.answer = (ask, path, dry) => routeAnswered(e, ask, path, dry);
     this.views = e.animals;
@@ -375,6 +380,7 @@ GROUP_LOGIC[GT_FLOCK] = updateFlock;
 GROUP_LOGIC[GT_SCHOOL] = updateSchool;
 GROUP_LOGIC[GT_EYRIE] = updateEyrie;
 GROUP_LOGIC[GT_LAIR] = updateLair;
+GROUP_LOGIC[GT_COLONY] = updateColony;
 
 /** What an animal of each species does when it thinks, by species index. */
 const MIND: ((e: Eco, a: Animal) => void)[] = [];
@@ -395,6 +401,7 @@ MIND[HAWK] = thinkRaptor;
 MIND[OWL] = thinkRaptor;
 MIND[BEAR] = thinkBear;
 MIND[GOOSE] = thinkBird;
+MIND[SEAL] = thinkSeal;
 
 function think(e: Eco, a: Animal): void {
   if (!a.alive) {
