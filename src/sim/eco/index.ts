@@ -9,10 +9,11 @@
 // its own; groups think for their members less often still; and plants are
 // tended by visiting a handful of random columns, never by scanning.
 
+import { SOLID } from '../../world/blocks';
 import type { Area, EntityKind, EntityView, InspectInfo, SimContext, WildlifeApi } from '../api';
 import { tendMast, updateBand } from './bands';
 import { thinkBear } from './bear';
-import { thinkBird } from './birds';
+import { takeOff, thinkBird } from './birds';
 import { alarmGroup, forgetOutOfReach, needs, wait } from './brain';
 import { updateFlock } from './flock';
 import { updateDen } from './dens';
@@ -24,6 +25,7 @@ import { STRIDE } from './habitat';
 import { inspectAnimal } from './inspect';
 import { updateLair } from './lair';
 import { advance } from './movers';
+import { launch } from './perch';
 import type { Answer } from './trails';
 import { routeAnswered } from './travel';
 import { bury, isAdult, kill } from './population';
@@ -34,7 +36,7 @@ import {
   HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
 } from './species';
 import { Eco } from './state';
-import { type Animal, DIED_AGE, DIED_HUNGER, DIED_HUNTER, DIED_PREDATOR, type Group, ST_HIDE, WHY_PERSON } from './types';
+import { type Animal, DIED_AGE, DIED_HUNGER, DIED_HUNTER, DIED_PREDATOR, type Group, MODE_FLY, ST_HIDE, WHY_PERSON } from './types';
 import { catchFish, fishAbundance, tendWaters, thinkFish, updateSchool } from './water';
 import { thinkWolf, updatePack } from './wolf';
 
@@ -401,5 +403,13 @@ function think(e: Eco, a: Animal): void {
     return;
   }
   // Needs first: an animal that has starved or died of age since it last thought does nothing more.
-  if (needs(e, a)) (MIND[a.sp.index] as (e: Eco, a: Animal) => void)(e, a);
+  if (!needs(e, a)) return;
+  // A bird down on a bough that has since grown round it, or where a block has been put, goes up out of it and comes
+  // down again somewhere else. (An owl once slept on in the crown of its nest tree a whole day after the crown grew up
+  // through it, a metre being near enough the nest's new top to count as at it.) A walker finds its own feet again.
+  if (a.sp.fly > 0 && a.mode !== MODE_FLY && SOLID[e.world.get(a.cx, Math.floor(a.y + 0.4), a.cz)]) {
+    if (a.sp.index === HAWK || a.sp.index === OWL) launch(e, a, a.why);
+    else takeOff(e, a);
+  }
+  (MIND[a.sp.index] as (e: Eco, a: Animal) => void)(e, a);
 }
