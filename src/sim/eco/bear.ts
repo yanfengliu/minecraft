@@ -32,6 +32,9 @@ export const CUB_FAT = 0.5;
 /** Half the breadth of a grown bear's body, in metres. */
 const HALF_BREADTH = 0.35;
 
+/** How near the middle of its den a bear lies down in it for the winter, in metres. */
+const IN_DEN = 1;
+
 /** A person this near rouses a bear asleep in its den: it lifts its head, and settles when they have gone. */
 const ROUSE = 7;
 
@@ -125,18 +128,23 @@ export function thinkBear(e: Eco, a: Animal): void {
   loaf(e, a);
 }
 
-/** Go to its den for the winter, and lie down in it; one that cannot get there sleeps where it is. */
+/**
+ * Go to its den for the winter, and lie down in the middle of it; one that
+ * cannot get there sleeps where it is. (It walks all the way in: let off a
+ * metre and a half short, as it once was, a bear lay down at the den's mouth
+ * or beside it, as the way it came in happened to fall.)
+ */
 function toDen(e: Eco, a: Animal): void {
   const g = a.group;
   a.fare = FARE_NONE;
   a.hasFood = false;
   const dx = g.hx - a.x;
   const dz = g.hz - a.z;
-  if (dx * dx + dz * dz > 4 && !(a.failed && a.state === ST_TRAVEL)) {
+  if (dx * dx + dz * dz > IN_DEN * IN_DEN && !(a.failed && a.state === ST_TRAVEL)) {
     if (a.state !== ST_TRAVEL || !underWay(a)) {
       a.state = ST_TRAVEL;
       a.why = WHY_WINTER;
-      travelClear(e, a, g.hx, g.hz, a.sp.walk * 1.6, 1.5);
+      travelClear(e, a, g.hx, g.hz, a.sp.walk * 1.6, IN_DEN * 0.6);
     }
     wait(e, a, 4);
     return;
