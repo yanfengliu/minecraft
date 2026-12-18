@@ -58,3 +58,11 @@ A gate counts only once it has been made to fail by reintroducing the defect it 
 - Seen red: 2026-12-17, with walkers that never ask for a route (`routeTo` in `src/sim/eco/travel.ts` giving up at once, M1's defect put back), in a copy of the source: nine wolves starved, the first on day 23 with deer at 40 of 50, boar at 15 of 28 and ibex at 14 of 16, and six came in from beyond the map to replace them, as M1 first found; four foxes starved as well. The spring alone passed against it: that defect takes longer than a spring to show, which is why the long run is the gate.
 - With the code as it is: two years in 104 s, nothing from beyond the map, no wolf starved, and every kind at 0.86 of its start or more (boar, 12 from 14, the lowest).
 - Commit before the gate: c00f532.
+
+## A creature in the water is not a shore
+
+- Gate: `a seal lying in the open sea wears no foam` in `tests/browser/water.spec.ts`. It floats a seal at the surface of deep open sea under a full overcast, looks down at it from 4.5 m off and 2.2 m up, and fails if more than 0.5 % of the middle of the frame is white (every channel above 110), or if less than 4 % of it is the seal's grey.
+- Defect: the foam at a shore is drawn where whatever lies behind the water is within 0.32 m of the surface, and it took a seal's back for the bed, so every seal at sea wore a white plate the shape of its back. Found in the captures of the seals.
+- Mutation: `bed` in `src/render/shaders/water.ts` held at 1 for creatures as well, so their boxes count as the bed again.
+- Seen red: 2026-12-17, 4.41 % of the middle of the frame white, its lightest channel up to 197. With the fix: none white, the lightest channel at most 69, and the seal 12.3 % of the middle.
+- Commit before the gate: 20515f0.
