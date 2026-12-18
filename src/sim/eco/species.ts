@@ -257,13 +257,15 @@ export const SPECIES: readonly Species[] = [
   },
   {
     // Out from first light to dusk in every season, on the floor of its wood after what the trees have dropped
-    // (the store the boar root in), and up its tree at night, in rain and at the first sign of anything.
+    // (the store the boar root in), and up its tree at night, in rain and at the first sign of anything. A doe has
+    // two litters of two to four in a spring and summer: a drey of three bred so slowly that, on some worlds, the
+    // foxes and hawks took all but one of them in their first year.
     ...PLAIN, index: SQUIRREL, kind: 'squirrel', label: 'Squirrel', male: 'Buck', female: 'Doe', young: 'Kit', band: 'drey',
     groupType: GT_WARREN, groupMin: 2, groupMax: 5, groupSize: 3, apart: 22, home: [H_WOOD], feeds: H_WOOD,
     walk: 1.1, run: 6.5, fly: 0, stamina: 20, flight: 9, wary: [6, 12],
     lifespan: 50, mature: 5, wean: 2.5, hungerPerDay: 0.6, bite: 0.05, eatTime: 1.6,
     diet: FOOD_MUSHROOM, mast: 0.08, climbs: true,
-    breed: SPRING_SUMMER, litter: [2, 3], gestation: 2, rebreed: 6, fertility: 0.2, birthScale: 0.5, meat: 0.4, hide: 0,
+    breed: SPRING_SUMMER, litter: [2, 4], gestation: 2, rebreed: 6, fertility: 0.3, birthScale: 0.5, meat: 0.4, hide: 0,
     habit: [-0.3, 6, -6, 0.3, ACT_FEED, ACT_SLEEP], think: 12, capFactor: 2, capMin: 8, arrive: 3,
   },
   {
