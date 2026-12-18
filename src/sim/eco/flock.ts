@@ -9,7 +9,7 @@
 // fish along its banks and roost in the trees by it.
 
 import { clamp } from '../../core/math';
-import { takeOff, transit, wake, wheel } from './birds';
+import { settle, takeOff, transit, wake, wheel } from './birds';
 import { H_MEADOW, H_SEA, H_SHORE, H_WOOD, type Spot, type WaterBody } from './habitat';
 import { addGroup, bury, closeGroup, conceive, pairUp, readyFemale, readyMale } from './population';
 import { ACT_SLEEP, CROW, DUCK, GULL, HERON, SONGBIRD, type Species } from './species';
@@ -285,6 +285,7 @@ export function updateFlock(e: Eco, g: Group): void {
       } else {
         g.landing = true;
         g.until = now + 12;
+        settle(e, g);
       }
       break;
     }

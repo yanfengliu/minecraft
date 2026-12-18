@@ -96,6 +96,26 @@ function findPerch(e: Eco, a: Animal, x: number, z: number, r: number, where: nu
   return false;
 }
 
+/**
+ * The flock has come to where it was going and is coming down. Any of it
+ * already down, somewhere that will not do for what it has come to do, goes up
+ * to find a place that will: a songbird on the grass when the flock is going
+ * to roost in the trees. Without this, birds that were feeding close by the
+ * place the flock went to, and so were there before they ever took off, slept
+ * on the open ground.
+ */
+export function settle(e: Eco, g: Group): void {
+  const where = landingKind(g);
+  const w = e.world;
+  for (const a of g.members) {
+    if (a.mode === MODE_FLY) continue;
+    const wet = WATER_LEVEL[w.get(a.cx, a.cy, a.cz)] !== 0;
+    // (A heron at the bank finds its own place along it, in the shallows or out of them.)
+    const wrong = where === P_TREE ? !IS_LEAVES[w.get(a.cx, a.cy - 1, a.cz)] : where === P_WATER ? !wet : where !== P_BANK && wet;
+    if (wrong) takeOff(e, a);
+  }
+}
+
 export function takeOff(e: Eco, a: Animal): void {
   a.mode = MODE_FLY;
   a.state = ST_FLY;
