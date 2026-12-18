@@ -1,6 +1,6 @@
 # A wider, coherent wildlife ecosystem
 
-Status: complete
+Status: active
 Owner: Claude (main session)
 Created: 2026-12-17
 Updated: 2026-12-17
@@ -13,6 +13,8 @@ The owner asked (2026-12-16) for other wild animals and an ecosystem that makes 
 - Meadow flowers fall from about 9,400 to about 450: they die back each winter, and the grass that stays has taken their places by spring.
 - Boar fall from 14 to 6 and ducks from 22 to 14 without recovering; foxes drift down from 6 to 4 with 4 starved.
 - Nothing lives on the mountain but the wolves' den, nothing in the woods but boar and birds, and nothing but gulls and the village's fishers takes fish.
+
+Resumed 2026-12-17: the owner asked for M5, the stretch step first left out: geese in winter and seals on the beaches.
 
 The outcome is an island whose animals reach what they set out for, whose numbers are held by food and by each other and not by newcomers from beyond the map, and which has more kinds in more places doing things a person can watch: a hunter in the air over the meadows, something fishing at the lake, something small in the woods, something on the crags, something that sleeps the winter through.
 
@@ -28,6 +30,8 @@ Excluded: animals that attack the player (combat is a non-goal), sound, insects 
 
 Walkers get routes, found in two steps. A map of the walkable surface in the large (`src/sim/nav/regions.ts`: the land in blocks of eight by eight columns, each cut into patches a walker can cross) gives the way as a string of waypoints a few blocks apart, and the village's A* searcher joins each to the next over a walk grid of the animals' own, which treats the avoided areas as walls. The first build searched cell by cell alone and was far too dear: one detour of 300 cells on foot took up to 38,000 expansions, where the two steps together take about 56 cells and 18 regions a request. A route is asked for when the straight line cannot be walked, worked off within a budget per tick, and followed cell by cell, so that crags and banks stop nobody who has a way round. Steering by sight stays for open ground, for flight and for the chase. The same map says at once whether a spot is open country or a pocket with no way out, which keeps homes and newborn animals off ledges and out of the hollows under pines.
 
+M5. Geese are winter visitors, the songbirds' migration turned round: they come in from the north in the second half of the autumn and leave for it in the spring. They roost on the largest fresh water, sleeping on it, fly out at first light to graze the meadows, eating the tall grass that is in the world, with one or two standing with their heads up as the rest feed, and fly back at dusk; between the two they fly in a V. They breed in the north: a pair whose goose left well fed in the spring comes back in the autumn with goslings, so a hard winter on the island shows in the next autumn's young. Seals are a colony on the beach farthest from people. They lie hauled out on the sand through the middle of the day and are at sea from evening to morning, diving for fish that come off the stock of the sea they fish, which is never the water by the village's pier; they pup on the beach in the summer, go into the water all together when someone comes near, and watch from the water. Each kind has a mind of its own (`geese.ts`, `seals.ts`); a seal moves between the sea and the sand by a short straight slide, because walkers do not enter deep water.
+
 Flowers become seasonal: grass comes into flower through spring, flowers fade through autumn and winter, so a meadow blooms every year whatever has been eaten.
 
 New species are rows in the species table with a guild mind. Per-species numbers that were positional arrays (group size, spacing, flight height, home country) move into the table first, so that adding a row is one edit. Each new kind draws on food that exists (mast, fish stock, rabbits, berries, highland browse) and is put in the census, the chart, the inspector and the entity models. Every milestone is measured by the same two-year run of the real island before it lands.
@@ -40,6 +44,9 @@ New species are rows in the species table with a guild mind. Per-species numbers
 - [x] Each new species is present after two years, breeds, eats what the spec says it eats, and shows in the census, the inspector and the wildlife panel. Checked by soak and behaviour tests on the fixture and by the island test.
 - [x] Each new species has been looked at in captures of the running game: standing, moving, and doing the thing it is known for.
 - [x] `npm run verify` passes on the final tree.
+- [ ] M5: geese arrive from the north in the autumn and leave in the spring, come back with young when the geese left well fed, roost on fresh water and graze tall grass in the world by day, and fly between in a V. Checked by a geese test on the fixture and the island test.
+- [ ] M5: seals haul out on a beach away from people at midday, fish at sea off the stock of the water they fish, pup in summer on the beach, and go into the water when a person comes near. Checked by a seals test on the fixture and the island test.
+- [ ] M5: both are in the census, the inspector and the wildlife panel, have been looked at in captures of the running game (geese grazing, on the water and flying in a V; seals hauled out, going in and out of the water, swimming, diving and with pups), and `npm run verify` passes on the final tree.
 
 ## Implementation steps
 
@@ -47,7 +54,7 @@ New species are rows in the species table with a guild mind. Per-species numbers
 - [x] M2 Species table carries its own per-kind numbers; squirrel, ibex, heron.
 - [x] M3 Hawk and owl.
 - [x] M4 Bear.
-- [ ] M5 (stretch) Geese in winter, seals on the beaches. Not taken in this unit: the criteria are met without them, and they were a stretch from the start.
+- [ ] M5 (stretch) Geese in winter, seals on the beaches. Left out when the unit first closed, as the criteria were met without them; taken up on 2026-12-17 at the owner's request, in two steps, each merged and pushed: M5a geese, M5b seals.
 - [x] Spec section 7, README, defect register and the island-level test; full gates; push.
 
 ## Measured
@@ -75,6 +82,8 @@ The bear was looked at in captures of the running game, at full resolution: besi
 Limits: one pair on an island this size is denser than bears live, chosen so that a player can meet one; with a cap of 4 the population is full after the first litter, so it is the cap and not food that holds them. Newborn cubs are small and hard to see among the ferns, and a den under pines in winter is dark. The walker repair changes how every walking animal gets round obstacles, and the small differences in fox, rabbit and songbird deaths from before are within what one seed differs from another.
 
 ## Outcome
+
+First completed at `158d477` (2026-12-17) without M5, as recorded below; reopened the same day for M5, and this section will be brought up to date when it lands.
 
 Complete at `158d477` (2026-12-17). The island has sixteen wild kinds in every country it has: as before deer, rabbits, boar, foxes, a wolf pack, songbirds, crows, gulls, ducks and fish, and now squirrels and a pair of bears in the woods, ibex on the high ground, herons at the fresh waters, and hawks by day and owls by night over the meadows. Each new kind lives on food that is simulated, and walkers find routes round crags and banks.
 
