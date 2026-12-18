@@ -455,6 +455,7 @@ export class Renderer {
       prog.tex('uCloudNoise', 8, gl.TEXTURE_3D, this.cloudNoise);
       prog.tex('uHeightTex', 9, gl.TEXTURE_2D, this.heightTex);
       prog.tex('uShelfTex', 10, gl.TEXTURE_2D, this.shelf.texture);
+      prog.tex('uFaceTex', 11, gl.TEXTURE_2D, gbuffer.colors[2] as WebGLTexture);
       gl.uniformMatrix4fv(prog.loc('uShadowMat'), false, this.shadows.matrices);
       prog.f4v('uShadowSplit', this.shadows.splits).f4v('uShadowTexel', this.shadows.texel).f('uShadowRes', this.shadows.res);
       if (prog === this.pOcean) {

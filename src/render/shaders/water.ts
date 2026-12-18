@@ -7,7 +7,7 @@
 
 import { ATMOSPHERE_GLSL } from '../atmosphere';
 import { CLOUD_DENSITY } from './clouds';
-import { CAUSTICS, COMMON, FRAME_BLOCK, TILE_SAMPLE } from './common';
+import { CAUSTICS, COMMON, FACE_CODE, FRAME_BLOCK, TILE_SAMPLE } from './common';
 import { FOG, SHADOWS } from './lighting';
 import { SHELF_DEPTH } from './shore';
 import { WAVES } from './waves';
@@ -65,12 +65,14 @@ ${FOG}
 ${CLOUD_DENSITY}
 ${TILE_SAMPLE}
 ${CAUSTICS}
+${FACE_CODE}
 ${WAVES}
 uniform sampler2D uScene;
 uniform sampler2D uDepth;
 uniform sampler2DArray uTiles;
 uniform sampler2D uHeightTex;   // per column, the height below which rain cannot fall
 uniform sampler2D uShelfTex;    // the sea bed smoothed: 0 at the shore, 1 where the sea is SHELF_DEPTH deep or deeper
+uniform sampler2D uFaceTex;     // the G-buffer's light attachment, whose alpha says what each pixel is (FACE_CODE)
 uniform float uGlassPass;   // 0 while water is being drawn, 1 while glass is
 
 in vec3 vWorld;
@@ -272,7 +274,11 @@ void main() {
     // everywhere, so without this a puddle would be one sheet of foam.
     bool spilt = (vBits & 256u) != 0u;
     float surf = spilt ? 0.0 : flowing ? 1.0 : 1.0 - smoothstep(0.3, 0.8, abs(vWorld.y - uClip.z));
-    float edge = (1.0 - smoothstep(0.0, flowing ? 0.5 : 0.32, below_)) * surf;
+    // A creature or a loose body just under the surface is not a shore: a seal lying in the sea would
+    // wear a plate of foam the shape of its back. They are the only things drawn as FACE_OWN without foliage.
+    uint what = uint(texelFetch(uFaceTex, ivec2(gl_FragCoord.xy), 0).a * 255.0 + 0.5);
+    float bed = what == FACE_OWN ? 0.0 : 1.0;
+    float edge = (1.0 - smoothstep(0.0, flowing ? 0.5 : 0.32, below_)) * surf * bed;
     float lace = valueNoise(p * 2.6 + vec2(t * 0.3, 0.0)) * 0.6 + valueNoise(p * 7.0 - vec2(0.0, t * 0.5)) * 0.4;
     // A river over its shallows breaks into streaks and patches, not the solid band of a beach.
     float foam = smoothstep(0.42, 0.75, flowing ? edge * (0.22 + 0.62 * lace) + 0.12 * lace : edge * 0.75 + lace * edge);
