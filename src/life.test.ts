@@ -41,6 +41,8 @@ describe('the island, lived in', () => {
     const eco = life.eco;
     const people = village.people.length;
     const kinds = eco.census().length;
+    // Early in the spring every kind is on the island, the geese not yet gone north.
+    for (const row of eco.census()) expect(row.count, `${row.kind} at the start`).toBeGreaterThan(0);
     const coin = village.ledger().coin;
     const tradeOf = (name: string): number => village.professions.indexOf(name);
     const woodcutter = tradeOf('woodcutter');
@@ -135,9 +137,9 @@ describe('the island, lived in', () => {
     // And walked to it and carried it home: a kill may still be lying at the end of the run, but none is forgotten.
     expect(s.animalsHunted - s.killsFetched, 'kills shot and never brought in').toBeLessThanOrEqual(1);
 
-    // The wildlife is all still there.
+    // The wildlife is all still there, or (the geese, gone north as the spring goes on) away for the season.
     expect(after.length).toBe(kinds);
-    for (const row of after) expect(row.count, row.kind).toBeGreaterThan(0);
+    for (const row of after) expect(row.count + row.away, row.kind).toBeGreaterThan(0);
     for (const row of after) expect(row.count, row.kind).toBeLessThanOrEqual(row.cap);
 
     // What joins the two: every animal the hunter took came out of the wildlife's own books, not out

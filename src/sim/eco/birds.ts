@@ -2,18 +2,20 @@
 // flock is doing is decided for it as a whole (flock.ts); here each bird acts
 // on that. Perched, it roosts, rests or feeds. In the air it steers by the
 // three boid rules against its flockmates, toward the flock's goal and over
-// the terrain ahead; told to land, it finds a perch of its own and comes down
-// on it. The orders a flock can be given (go there, scatter, wheel) are here
-// too, since a startled bird gives them.
+// the terrain ahead (geese keep their places in a V instead); told to land, it
+// finds a perch of its own and comes down on it. A startled bird puts its
+// whole flock up (`flush`); the flock's other orders are in orders.ts.
 
 import { clamp } from '../../core/math';
 import { B, IS_LEAVES, SOLID, WATER_LEVEL } from '../../world/blocks';
-import { forage, wait } from './brain';
-import { H_SEA, H_SHORE, H_WOOD } from './habitat';
+import { crowded, forage, wait } from './brain';
+import { gooseFlush, gooseLandsOnWater, skein, thinkGoose } from './geese';
+import { H_WOOD } from './habitat';
 import { halt } from './motion';
 import { FLOAT, steerTo } from './movers';
+import { transit, wheel } from './orders';
 import { withdraw } from './population';
-import { DUCK, GULL, HERON } from './species';
+import { DUCK, GOOSE, GULL, HERON } from './species';
 import type { Eco } from './state';
 import { airFloor, waterTop } from './terrain';
 import {
@@ -42,9 +44,15 @@ function landingKind(g: Group): number {
   const k = g.sp.index;
   if (k === DUCK) return P_WATER;
   if (k === HERON) return g.then === FM_FORAGE ? P_BANK : P_TREE;
+  if (k === GOOSE) return gooseLandsOnWater(g) ? P_WATER : P_GROUND;
   if (k === GULL) return g.then === FM_FORAGE ? P_WATER : P_SHORE;
   return g.then === FM_FORAGE ? P_GROUND : P_TREE;
 }
+
+/** How far apart, at the least, birds of a flock sit on the water, in blocks: a little more than a goose is long. */
+const SPACE = 1.1;
+/** Looks for a landing place after which a bird takes one with others close by, or far from the rest, rather than none. */
+const LOOKED_LONG = 10;
 
 /** Look for a place to come down within `r` of (x, z). Leaves it in the bird's perch fields. */
 function findPerch(e: Eco, a: Animal, x: number, z: number, r: number, where: number): boolean {
@@ -52,17 +60,24 @@ function findPerch(e: Eco, a: Animal, x: number, z: number, r: number, where: nu
   const g = a.group;
   if (where === P_BANK) return g.body !== null && bankPerch(e, a, g.body, x, z, r + 10);
   if (where === P_WATER && g.body) {
-    // A duck lands on its own water, near the rest of the raft.
-    for (let t = 0; t < 6; t++) {
+    // A duck or a goose lands on its own water, near the rest of the raft and not on top of one of them. The
+    // water's points are the corners of its two-metre cells, so each is shaken about its cell: two birds that drew
+    // one corner once came down in one another. Only a bird that has looked a long while takes a place beside
+    // another, or far from the rest; otherwise it looks again on its next turn, a little wider.
+    const settleFor = a.landTries >= LOOKED_LONG;
+    for (let t = 0; t < 8; t++) {
       e.habitat.pointIn(g.body, e.rng, e.spot);
-      const dx = e.spot.x - x;
-      const dz = e.spot.z - z;
-      if (t < 5 && dx * dx + dz * dz > (r + 6) * (r + 6)) continue;
-      const top = waterTop(w, Math.floor(e.spot.x), Math.floor(e.spot.z));
+      const sx = e.spot.x - 0.5 + e.rng.range(0.1, 1.9);
+      const sz = e.spot.z - 0.5 + e.rng.range(0.1, 1.9);
+      const dx = sx - x;
+      const dz = sz - z;
+      const fits = dx * dx + dz * dz <= (r + 6) * (r + 6) && !crowded(a, sx, sz, SPACE);
+      if (!fits && !(settleFor && t === 7)) continue;
+      const top = waterTop(w, Math.floor(sx), Math.floor(sz));
       if (top < 0) continue;
-      a.px = e.spot.x;
+      a.px = sx;
       a.py = top + FLOAT;
-      a.pz = e.spot.z;
+      a.pz = sz;
       return true;
     }
     return false;
@@ -100,9 +115,9 @@ function findPerch(e: Eco, a: Animal, x: number, z: number, r: number, where: nu
  * The flock has come to where it was going and is coming down. Any of it
  * already down, somewhere that will not do for what it has come to do, goes up
  * to find a place that will: a songbird on the grass when the flock is going
- * to roost in the trees. Without this, birds that were feeding close by the
- * place the flock went to, and so were there before they ever took off, slept
- * on the open ground.
+ * to roost in the trees, a goose on the water when the flock has come to graze.
+ * Without this, birds that were feeding close by the place the flock went to,
+ * and so were there before they ever took off, slept on the open ground.
  */
 export function settle(e: Eco, g: Group): void {
   const where = landingKind(g);
@@ -171,8 +186,8 @@ export function thinkBird(e: Eco, a: Animal): void {
     return;
   }
   a.nextThink = e.tick + sp.think + (a.id & 7);
-  // The branch it sat on may have been cut from under it.
-  if (airFloor(e.world, a.cx, a.cz) !== a.perchFloor) {
+  // The branch it sat on may have been cut from under it. (A goose walks about on its field, and the floor under it changes.)
+  if (sp.index !== GOOSE && airFloor(e.world, a.cx, a.cz) !== a.perchFloor) {
     takeOff(e, a);
     return;
   }
@@ -195,6 +210,10 @@ export function thinkBird(e: Eco, a: Animal): void {
   }
   if (sp.index === HERON) {
     thinkHeron(e, a, g);
+    return;
+  }
+  if (sp.index === GOOSE) {
+    thinkGoose(e, a, g);
     return;
   }
   const afloat = WATER_LEVEL[e.world.get(a.cx, a.cy, a.cz)] !== 0;
@@ -223,8 +242,8 @@ export function thinkBird(e: Eco, a: Animal): void {
 function fly(e: Eco, a: Animal, g: Group): void {
   a.nextThink = e.tick + STEER_TICKS;
   if (g.mode === FM_DEPART) {
-    // South, high, and off the edge of the map until spring.
-    if (a.z > e.world.sz - 6) {
+    // High, and off the edge of the map until the season comes round: geese north, songbirds south.
+    if (a.sp.index === GOOSE ? a.z < 6 : a.z > e.world.sz - 6) {
       leave(e, a, g);
       return;
     }
@@ -249,8 +268,9 @@ function fly(e: Eco, a: Animal, g: Group): void {
   }
   if (g.landing || (g.mode !== FM_TRANSIT && g.mode !== FM_WHEEL)) {
     let where = landingKind(g);
-    // Nowhere of the right kind after a good look: settle for the next best thing rather than fly for ever.
-    if (a.landTries > 8 && where !== P_WATER) where = where === P_GROUND ? P_TREE : P_GROUND;
+    // Nowhere of the right kind after a good look: settle for the next best thing rather than fly for ever. (A goose
+    // never takes to a tree: it looks wider for open ground.)
+    if (a.landTries > 8 && where !== P_WATER && a.sp.index !== GOOSE) where = where === P_GROUND ? P_TREE : P_GROUND;
     else if (a.landTries > 8 && a.sp.index === GULL) where = P_SHORE;
     if (findPerch(e, a, g.ax, g.az, 5 + Math.min(a.landTries, 10) * 2, where)) {
       a.landing = true;
@@ -264,6 +284,8 @@ function fly(e: Eco, a: Animal, g: Group): void {
 
 /** The boid rules: toward the goal, with the flock, apart from neighbours, and over the ground ahead. */
 function steer(e: Eco, a: Animal, g: Group): void {
+  const goose = a.sp.index === GOOSE;
+  if (goose && (g.mode === FM_TRANSIT || g.mode === FM_DEPART) && skein(e, a, g)) return;
   const w = e.world;
   let fx: number;
   let fz: number;
@@ -280,7 +302,8 @@ function steer(e: Eco, a: Animal, g: Group): void {
     fx = (gx / gd) * 1.5;
     fz = (gz / gd) * 1.5;
   }
-  if (g.flying > 1) {
+  // The goose that leads a skein flies for the goal: the rest keep their places behind it.
+  if (g.flying > 1 && !goose) {
     // Cohesion: toward the middle of the flock. Alignment: the way the flock is going.
     const cx = g.mx - a.x;
     const cz = g.mz - a.z;
@@ -320,7 +343,8 @@ function steer(e: Eco, a: Animal, g: Group): void {
     else if (a.z > w.sz - margin) fz -= (a.z - (w.sz - margin)) * 0.4;
   }
   const f = Math.sqrt(fx * fx + fz * fz) + 1e-6;
-  const speed = a.sp.fly * (0.85 + 0.15 * a.cruise);
+  // A goose leading a skein goes a little under its pace, so the others can take their places.
+  const speed = a.sp.fly * (0.85 + 0.15 * a.cruise) * (goose && g.flying > 1 ? 0.85 : 1);
   a.dvx = (fx / f) * speed;
   a.dvz = (fz / f) * speed;
 
@@ -342,33 +366,16 @@ function steer(e: Eco, a: Animal, g: Group): void {
 // The flock
 // -----------------------------------------------------------------------------
 
-export function wake(e: Eco, g: Group): void {
-  // A few ticks apart, so a flock rises as a ripple rather than a single jump.
-  for (let i = 0; i < g.members.length; i++) {
-    const m = g.members[i] as Animal;
-    if (m.mode !== MODE_FLY && m.nextThink > e.tick + 2 + i) m.nextThink = e.tick + 1 + i * 2;
-  }
-}
-
-/** Send the flock to (x, z), to do `then` when it lands. */
-export function transit(e: Eco, g: Group, x: number, z: number, then: number): void {
-  const w = e.world;
-  g.ax = clamp(x, 4, w.sx - 4);
-  g.az = clamp(z, 4, w.sz - 4);
-  g.then = then;
-  g.mode = FM_TRANSIT;
-  g.landing = false;
-  g.atBush = false;
-  g.until = e.now + 45;
-  wake(e, g);
-}
-
 /** Someone came too close: the whole flock goes up and settles somewhere else. */
 export function flush(e: Eco, g: Group, px: number, pz: number): void {
   if (g.mode === FM_TRANSIT || g.mode === FM_WHEEL || g.mode === FM_DEPART) return;
   const k = g.sp.index;
   if (k === GULL) {
     wheel(e, g);
+    return;
+  }
+  if (k === GOOSE) {
+    gooseFlush(e, g, px, pz);
     return;
   }
   if (k === DUCK) {
@@ -388,24 +395,6 @@ export function flush(e: Eco, g: Group, px: number, pz: number): void {
     return;
   }
   transit(e, g, g.hx, g.hz, then);
-}
-
-/** Send a flock of gulls up to circle over the water near its home. */
-export function wheel(e: Eco, g: Group): void {
-  const h = e.habitat;
-  const spot = e.spot;
-  if (!h.pickNear(H_SEA, g.hx, g.hz, 0, 60, e.rng, spot) && !h.pickNear(H_SHORE, g.hx, g.hz, 0, 60, e.rng, spot)) {
-    spot.x = g.hx;
-    spot.z = g.hz;
-  }
-  g.ax = clamp(spot.x, 16, e.world.sx - 16);
-  g.az = clamp(spot.z, 16, e.world.sz - 16);
-  g.mode = FM_WHEEL;
-  g.landing = false;
-  g.radius = e.rng.range(9, 15);
-  g.spin = e.rng.chance(0.5) ? 1 : -1;
-  g.until = e.now + e.rng.range(40, 90);
-  wake(e, g);
 }
 
 /** One bird of a departing flock reaches the edge of the map: it is gone until spring. */

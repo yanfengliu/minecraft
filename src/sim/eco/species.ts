@@ -13,7 +13,7 @@ import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD } from './country';
 // New kinds are added at the end: the order is the order they are stocked in, and so of the chance each draws.
 export const WILD_KINDS = [
   'deer', 'rabbit', 'boar', 'fox', 'wolf', 'songbird', 'crow', 'gull', 'duck', 'fish', 'squirrel', 'ibex', 'heron', 'hawk', 'owl',
-  'bear',
+  'bear', 'goose',
 ] as const satisfies readonly EntityKind[];
 export type WildKind = (typeof WILD_KINDS)[number];
 export const KIND_COUNT = WILD_KINDS.length;
@@ -35,6 +35,7 @@ export const HERON = 12;
 export const HAWK = 13;
 export const OWL = 14;
 export const BEAR = 15;
+export const GOOSE = 16;
 
 /** What a species is doing at this hour, by its daily habit. */
 export const ACT_FEED = 0;
@@ -156,6 +157,7 @@ export interface Species {
 }
 
 const SPRING = [true, false, false, false] as const;
+const NEVER = [false, false, false, false] as const;
 const SPRING_SUMMER = [true, true, false, false] as const;
 const WINTER = [false, false, false, true] as const;
 /** What most kinds are not: a row names only what it is. */
@@ -323,6 +325,19 @@ export const SPECIES: readonly Species[] = [
     diet: FOOD_GRASS | FOOD_FLOWER | FOOD_BERRY, mast: 0.5, hibernates: true,
     breed: WINTER, litter: [1, 3], gestation: 11, rebreed: 40, fertility: 0.5, birthScale: 0.18, meat: 0, hide: 0,
     habit: [-1.5, 4, -4, 1.5, ACT_REST, ACT_SLEEP], think: 12, capFactor: 1.5, capMin: 4, arrive: 2,
+  },
+  {
+    // A winter visitor: in from the north in the second half of the autumn and back to it in the spring, to breed
+    // there. A flock sleeps on the largest fresh water and flies out at first light to graze the meadows, eating the
+    // tall grass, a few heads up while the rest feed, and back at dusk. `litter` is the goslings a pair brings back
+    // in the autumn, and `fertility` the chance that a pair whose goose left well fed raised any (migration.ts).
+    ...PLAIN, index: GOOSE, kind: 'goose', label: 'Goose', male: 'Gander', female: 'Goose', young: 'Gosling', band: 'skein',
+    groupType: GT_FLOCK, groupMin: 4, groupMax: 24, groupSize: 12, apart: 0, home: [H_MEADOW],
+    walk: 0.6, run: 1.8, fly: 11, altitude: 12, stamina: 200, flight: 26, wary: [0, 0],
+    lifespan: 220, mature: 28, wean: 0, hungerPerDay: 0.6, bite: 0.03, eatTime: 8,
+    diet: FOOD_GRASS, wet: true, pond: 250,
+    breed: NEVER, litter: [1, 4], gestation: 0, rebreed: 0, fertility: 0.55, birthScale: 0.85, meat: 2, hide: 0,
+    habit: [-0.5, 5, -5, 0.3, ACT_FEED, ACT_SLEEP], think: 14, capFactor: 1.5, capMin: 12, arrive: 8,
   },
 ];
 

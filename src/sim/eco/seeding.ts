@@ -11,12 +11,14 @@ import { takeOff } from './birds';
 import { treeFoot } from './climbing';
 import { denSite } from './dens';
 import { nestTree } from './eyrie';
+import { roostWater, seaRoost } from './geese';
 import { lairSite } from './lair';
 import { H_HIGH, H_MEADOW, H_SEA, H_SHORE, H_WOOD, STRIDE, type Spot, type WaterBody } from './habitat';
 import { WALK_OPT, placeWalker } from './motion';
+import { awaySeason, sendAway } from './migration';
 import { addAnimal, addGroup } from './population';
 import {
-  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
+  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_EYRIE, GT_FLOCK, GT_SCHOOL, GULL, HAWK, HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD,
   SPECIES, SQUIRREL, type Species, WILD_KINDS, WOLF, type WildKind,
 } from './species';
 import type { Eco } from './state';
@@ -65,6 +67,8 @@ function carrying(e: Eco): number[] {
   // A pair of bears to every ten hectares of wood, and two pairs at most: a bear needs a wide country, and an island
   // this size has room for a pair.
   if (wood > 0.3 && meadow > 0.3) out[BEAR] = clamp(Math.round(wood / 10), 1, 2) * 2;
+  // A skein of geese, eight or more, to every four hectares of meadow, three at most, where there is water to sleep on.
+  if (meadow > 0.5 && (roostWater(e, SPECIES[GOOSE] as Species) || sea > 0.2)) out[GOOSE] = clamp(Math.round(meadow / 4), 1, 3) * 8;
   return out;
 }
 
@@ -140,10 +144,12 @@ function settle(e: Eco, sp: Species, n: number): number {
   }
   const size = sp.groupSize;
   const groups = n <= 0 ? 0 : Math.max(1, Math.round(n / size));
+  // Every skein of geese sleeps on the same water.
+  const water = k === GOOSE ? roostWater(e, sp) : null;
   for (let i = 0; i < groups; i++) {
     // Spread the animals over the groups as evenly as whole numbers allow.
     const share = Math.floor((n * (i + 1)) / groups) - Math.floor((n * i) / groups);
-    if (share > 0) made += newGroup(e, sp, Math.min(share, sp.groupMax), null);
+    if (share > 0) made += newGroup(e, sp, Math.min(share, sp.groupMax), water);
   }
   return made;
 }
@@ -241,19 +247,23 @@ function newGroup(e: Eco, sp: Species, n: number, body: WaterBody | null): numbe
     // Herons roost in the trees by their water, not on it.
     if (k === HERON) roostBy(e, body, home);
   } else if (k === BEAR ? !lairSite(e, 0, 0, 0, 0, null, home) : !homeSite(e, sp, home)) return 0;
+  // Geese with no fresh water wide enough sleep on the sea by a meadow, or failing that on the meadow itself.
+  else if (k === GOOSE) seaRoost(e, home.x, home.z, home);
   // A fox digs in by its rabbits: the spot found is where it starts looking from.
   if (k === FOX) denSite(e, home.x, home.z, null, home);
   const g = addGroup(e, sp);
   g.hx = g.ax = g.bx = g.mx = home.x;
   g.hz = g.az = g.bz = g.mz = home.z;
   g.body = body;
-  // Every other flock of songbirds is one that winters in the south.
+  // Every other flock of songbirds is one that winters in the south, and all geese summer in the north.
   if (k === SONGBIRD) g.migratory = (e.groupCount[k] as number) % 2 === 0;
+  if (k === GOOSE) g.migratory = true;
   if (sp.groupType === GT_FLOCK) {
     g.mode = FM_PERCH;
     g.until = e.now + 20;
   }
   populate(e, g, n, home.y);
+  if (g.migratory && k === GOOSE && awaySeason(e, k)) sendAway(e, g);
   return n;
 }
 
@@ -300,7 +310,9 @@ export function arrivals(e: Eco, lowDays: Int32Array): void {
       }
     }
     if (n === 0) {
-      if (sp.pond > 0) for (const b of waters(e, sp).slice(0, 1)) n += newGroup(e, sp, sp.arrive, b);
+      // Geese come in only in their season, to the water they sleep on.
+      if (k === GOOSE) n = awaySeason(e, k) ? 0 : newGroup(e, sp, sp.arrive, roostWater(e, sp));
+      else if (sp.pond > 0) for (const b of waters(e, sp).slice(0, 1)) n += newGroup(e, sp, sp.arrive, b);
       else if (k === FOX) for (let i = 0; i < sp.arrive; i++) n += newGroup(e, sp, 1, null);
       else n = newGroup(e, sp, sp.arrive, null);
     }

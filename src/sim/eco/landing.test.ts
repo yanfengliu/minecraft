@@ -6,11 +6,11 @@
 // on inside the crown of its nest tree for a day.
 
 import { describe, expect, it } from 'vitest';
-import { B, IS_LEAVES } from '../../world/blocks';
+import { B, IS_LEAVES, WATER_LEVEL } from '../../world/blocks';
 import { perchAt } from './birds';
 import type { Eco } from './state';
 import { NO_ANIMALS, type Rig, makeRig, misplaced } from './testkit';
-import { type Animal, FM_FORAGE, FM_ROOST, MODE_STILL, ST_ROOST } from './types';
+import { type Animal, FM_FORAGE, FM_ROOST, MODE_FLY, MODE_STILL, ST_ROOST } from './types';
 
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
@@ -18,6 +18,7 @@ const only = (populations: Record<string, number>): { eco: { populations: Record
 const state = (rig: Rig): Eco => (rig.eco as unknown as { e: Eco }).e;
 const songbirds = (rig: Rig): Animal[] => rig.living('songbird').map((v) => v as unknown as Animal);
 const owls = (rig: Rig): Animal[] => rig.living('owl').map((v) => v as unknown as Animal);
+const geese = (rig: Rig): Animal[] => rig.living('goose').map((v) => v as unknown as Animal);
 const onLeaves = (rig: Rig, a: Animal): boolean => IS_LEAVES[rig.world.get(a.cx, Math.floor(a.y + 0.01) - 1, a.cz)] === 1;
 
 /** The cell a bird's body is in, as the check for animals inside blocks reads it. */
@@ -104,6 +105,23 @@ describe('where a bird comes down', () => {
     rig.ticks(1800);
     expect(bird.state).toBe(ST_ROOST);
     expect(onLeaves(rig, bird)).toBe(true);
+    expect(misplaced(w, rig.eco.views)).toEqual([]);
+  });
+
+  it('a goose grazing where a block is put down on it gets out of it, and is down again on open ground', () => {
+    const rig = makeRig({ ...only({ goose: 12 }), startDay: 22, startHour: 9, weather: 'clear' });
+    const w = rig.world;
+    const onField = (a: Animal): boolean => a.mode === MODE_STILL && !WATER_LEVEL[w.get(a.cx, a.cy, a.cz)];
+    for (let t = 0; t < 6000 && !geese(rig).some(onField); t += 10) rig.ticks(10);
+    const goose = geese(rig).find(onField) as Animal;
+    expect(goose, 'a goose standing on its field').toBeDefined();
+    const [x, y, z] = bodyCell(goose);
+    w.set(x, y, z, B.stone);
+    expect(misplaced(w, rig.eco.views).length).toBe(1);
+    rig.ticks(300);
+    expect(misplaced(w, rig.eco.views)).toEqual([]);
+    rig.ticks(1800);
+    expect(goose.mode).not.toBe(MODE_FLY);
     expect(misplaced(w, rig.eco.views)).toEqual([]);
   });
 });

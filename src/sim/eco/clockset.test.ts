@@ -25,8 +25,9 @@ const tally = (views: EntityView[]): Record<string, number> => {
 describe('when the clock is set rather than stepped', () => {
   it('put forward a week, nobody is older, hungrier, dead or born for it', () => {
     // No hunters, and a country a day and a half old in which nobody is yet near its end and no young are yet
-    // due: in the hour that follows the jump nothing can die or be born except by the jump.
-    const rig = makeRig({ startDay: 1, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0 }, immigration: false } });
+    // due: in the hour that follows the jump nothing can die or be born except by the jump. No geese either: the
+    // week jumped takes the country into the summer, when they fly north, and they would be off the map in the hour.
+    const rig = makeRig({ startDay: 1, eco: { populations: { fox: 0, wolf: 0, hawk: 0, owl: 0, goose: 0 }, immigration: false } });
     rig.days(0.5);
     const before = new Map(onLand(rig).map((v) => [v.id, bars(rig, v)]));
     const counts = tally(onLand(rig));

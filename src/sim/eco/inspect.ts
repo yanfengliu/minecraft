@@ -5,13 +5,14 @@
 import type { InspectInfo } from '../api';
 import { DAY_SECONDS, DAYS_PER_SEASON, DAYS_PER_YEAR } from '../clock';
 import { FARE_BERRY, FARE_FISH, FARE_GRASS, FARE_MAST } from './bearfood';
-import { FISH, GT_EYRIE, GT_LAIR, GT_SOLO, HERON, OWL } from './species';
+import { WATER_LEVEL } from '../../world/blocks';
+import { FISH, GOOSE, GT_EYRIE, GT_LAIR, GT_SOLO, HERON, OWL } from './species';
 import type { Eco } from './state';
 import {
-  type Animal, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_DEN, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT,
+  type Animal, FM_DEPART, MODE_FLY, ST_CHASE, ST_COURT, ST_DABBLE, ST_DEAD, ST_DEN, ST_EAT, ST_FEED, ST_FLEE, ST_FLY, ST_FOLLOW, ST_HIDE, ST_HUNT,
   ST_IDLE, ST_PERCH, ST_REST, ST_ROOST, ST_SEEK, ST_SLEEP, ST_STALK, ST_SWIM, ST_TRAVEL, ST_WANDER, WHY_BAND, WHY_BREED, WHY_DAY,
   WHY_FATTEN, WHY_FED, WHY_FLOCK, WHY_HABIT, WHY_HUNGRY, WHY_MOTHER, WHY_NIGHT, WHY_PERSON, WHY_PREDATOR, WHY_RAIN, WHY_SEASON,
-  WHY_STARVING, WHY_TIRED, WHY_WINTER,
+  WHY_STARVING, WHY_TIRED, WHY_WATCH, WHY_WINTER,
 } from './types';
 
 const DOING: Record<number, string> = {
@@ -57,7 +58,30 @@ const WHY: Record<number, string> = {
   [WHY_SEASON]: 'The season is turning.',
   [WHY_WINTER]: 'It sleeps the winter through.',
   [WHY_FATTEN]: 'It is laying on fat for the winter.',
+  [WHY_WATCH]: 'Some of the flock keep their heads up while the rest feed.',
 };
+
+/** What a goose is about, where the general words would be wrong for geese. */
+function gooseDoing(e: Eco, a: Animal): string | undefined {
+  const wet = WATER_LEVEL[e.world.get(a.cx, a.cy, a.cz)];
+  switch (a.state) {
+    case ST_FLY:
+      return a.group.mode === FM_DEPART ? 'Flying north for the summer' : a.why === WHY_SEASON ? 'Coming in for the winter' : undefined;
+    case ST_PERCH:
+      return wet ? 'Settling on the water' : 'Coming down on the field';
+    case ST_ROOST:
+      return wet ? 'Asleep on the water' : undefined;
+    case ST_REST:
+      return wet ? 'Resting on the water' : a.anim === 'sleep' ? 'Sitting on the grass' : 'Standing about';
+    case ST_SEEK:
+    case ST_EAT:
+      return 'Grazing';
+    case ST_IDLE:
+      return a.why === WHY_WATCH ? 'Keeping watch' : undefined;
+    default:
+      return undefined;
+  }
+}
 
 /** What a bear is about, by what it is out after. */
 function bearDoing(a: Animal): string | undefined {
@@ -120,6 +144,7 @@ export function inspectAnimal(e: Eco, a: Animal): InspectInfo {
   if (sp.index === HERON && a.state === ST_EAT) doing = 'Striking at a fish';
   if (sp.groupType === GT_EYRIE) doing = raptorDoing(a) ?? doing;
   if (sp.groupType === GT_LAIR) doing = bearDoing(a) ?? doing;
+  if (sp.index === GOOSE) doing = gooseDoing(e, a) ?? doing;
   lines.push(`${doing}.`);
   const why = a.alive ? WHY[a.why] : undefined;
   if (why) lines.push(why);

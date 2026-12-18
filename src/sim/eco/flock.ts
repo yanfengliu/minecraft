@@ -2,23 +2,23 @@
 // roost by night, and by day a round of feeding, perching and (for gulls)
 // wheeling over the coast, each in a new place it flies to together. A flock
 // breeds, divides when it grows too large, and, if it is one of the songbird
-// flocks that winter in the south, leaves in late autumn and returns in spring.
+// flocks that winter in the south or a flock of geese, comes and goes with the
+// seasons (migration.ts).
 // Ducks are a flock on the water, a raft: it divides as the others do, the new
 // raft taking the fresh water with most room on it, and a duck left on its own
 // goes and joins another raft. Herons are a pair or a family to a water, which
-// fish along its banks and roost in the trees by it.
+// fish along its banks and roost in the trees by it. Geese sleep on a lake and
+// graze the meadows by day (geese.ts).
 
-import { clamp } from '../../core/math';
-import { settle, takeOff, transit, wake, wheel } from './birds';
+import { settle } from './birds';
+import { transit, wheel } from './orders';
+import { afloatFlock, gooseActivity } from './geese';
 import { H_MEADOW, H_SEA, H_SHORE, H_WOOD, type Spot, type WaterBody } from './habitat';
-import { addGroup, bury, closeGroup, conceive, pairUp, readyFemale, readyMale } from './population';
-import { ACT_SLEEP, CROW, DUCK, GULL, HERON, SONGBIRD, type Species } from './species';
+import { away, depart, leaving } from './migration';
+import { addGroup, closeGroup, conceive, pairUp, readyFemale, readyMale } from './population';
+import { ACT_SLEEP, CROW, DUCK, GOOSE, GULL, HERON, SONGBIRD, type Species } from './species';
 import type { Eco } from './state';
-import { airFloor } from './terrain';
-import {
-  type Animal, CAUSES, DIED_AGE, DIED_HUNGER, FM_AWAY, FM_DEPART, FM_FORAGE, FM_PERCH, FM_ROOST, FM_TRANSIT, FM_WHEEL,
-  type Group, MODE_FLY, WHY_SEASON,
-} from './types';
+import { type Animal, FM_DEPART, FM_FORAGE, FM_PERCH, FM_ROOST, FM_TRANSIT, FM_WHEEL, type Group, MODE_FLY } from './types';
 import { bankSpot, roostBy } from './wading';
 
 /** How near the goal the flock's centre must come before it starts to land. */
@@ -27,8 +27,6 @@ const ARRIVE = 9;
 const POOR_FISHING = 0.35;
 /** A duck joining a raft is one of it once it is on the water this near the middle of them. */
 const JOIN_WITHIN = 20;
-/** Chance that a bird gone south does not come back. */
-const PASSAGE_LOSS = 0.1;
 
 /** Pick a spot of one habitat near the flock's home; false when there is none in reach. */
 function near(e: Eco, g: Group, cls: number, r: number, out: Spot): boolean {
@@ -47,6 +45,10 @@ function nextActivity(e: Eco, g: Group): void {
   }
   if (k === HERON) {
     heronActivity(e, g);
+    return;
+  }
+  if (k === GOOSE) {
+    gooseActivity(e, g);
     return;
   }
   if (k === GULL) {
@@ -184,8 +186,9 @@ function duckActivity(e: Eco, g: Group): void {
 
 function duration(e: Eco, g: Group): number {
   const k = g.sp.index;
-  // A heron stands a long while at one place.
+  // A heron stands a long while at one place, and geese graze one field for hours.
   if (k === HERON) return g.then === FM_FORAGE ? e.rng.range(120, 260) : e.rng.range(40, 90);
+  if (k === GOOSE) return g.then === FM_FORAGE ? e.rng.range(300, 700) : e.rng.range(60, 160);
   if (g.then === FM_FORAGE) return k === DUCK ? e.rng.range(60, 140) : k === CROW ? e.rng.range(40, 90) : e.rng.range(30, 70);
   return k === CROW ? e.rng.range(30, 70) : e.rng.range(20, 50);
 }
@@ -197,7 +200,7 @@ export function updateFlock(e: Eco, g: Group): void {
   g.nextUpdate = e.tick + 10 + (g.id & 3);
   const size = g.members.length;
   if (size === 0) {
-    absent(e, g);
+    away(e, g);
     return;
   }
   let flying = 0;
@@ -235,13 +238,7 @@ export function updateFlock(e: Eco, g: Group): void {
     g.mz = az / size;
   }
 
-  if (g.migratory && g.mode !== FM_DEPART && (e.season === 3 || (e.season === 2 && e.seasonT > 0.55))) {
-    g.mode = FM_DEPART;
-    g.landing = false;
-    g.ax = clamp(g.mx, 12, e.world.sx - 12);
-    g.az = e.world.sz + 40;
-    wake(e, g);
-  }
+  if (g.migratory && g.mode !== FM_DEPART && leaving(e, k)) depart(e, g);
   if (g.coverDay !== e.day && (k === SONGBIRD || k === CROW)) {
     // A roost whose wood has been felled is no roost: move to the nearest wood still standing.
     g.coverDay = e.day;
@@ -290,14 +287,15 @@ export function updateFlock(e: Eco, g: Group): void {
       break;
     }
     default:
-      if (now < g.until) break;
+      // Geese leave their field for the water as the light goes, however long they meant to graze.
+      if (now < g.until && !(k === GOOSE && act === ACT_SLEEP)) break;
       if (g.atBush) {
         e.flora.strip(g.kx, g.ky, g.kz);
         for (const m of g.members) m.hunger = Math.max(0, m.hunger - 0.12);
         g.atBush = false;
       }
       if (act === ACT_SLEEP) {
-        if (k === DUCK) {
+        if (k === DUCK || (k === GOOSE && afloatFlock(e, g))) {
           g.mode = FM_ROOST;
           g.until = now + 60;
         } else transit(e, g, g.hx, g.hz, FM_ROOST);
@@ -380,11 +378,15 @@ function divide(e: Eco, g: Group): void {
     divideRaft(e, g);
     return;
   }
-  const cls = k === GULL ? H_SHORE : H_WOOD;
-  if (!e.habitat.pickNear(cls, g.hx, g.hz, 20, 120, e.rng, spot)) return;
+  // Two skeins of geese share the water they sleep on.
+  if (k === GOOSE) {
+    spot.x = g.hx;
+    spot.z = g.hz;
+  } else if (!e.habitat.pickNear(k === GULL ? H_SHORE : H_WOOD, g.hx, g.hz, 20, 120, e.rng, spot)) return;
   const ng = addGroup(e, sp);
   ng.hx = ng.ax = ng.mx = spot.x;
   ng.hz = ng.az = ng.mz = spot.z;
+  ng.body = k === GOOSE ? g.body : null;
   ng.mode = g.mode;
   ng.until = g.until;
   ng.migratory = g.migratory;
@@ -439,53 +441,4 @@ function divideRaft(e: Eco, g: Group): void {
     ng.members.push(m);
   }
   transit(e, ng, spot.x, spot.z, FM_FORAGE);
-}
-
-/** A flock with nobody in it: either all gone south, to be brought back in spring, or dead. */
-function absent(e: Eco, g: Group): void {
-  const k = g.sp.index;
-  if (g.absent.length === 0) {
-    closeGroup(e, g);
-    return;
-  }
-  g.mode = FM_AWAY;
-  g.nextUpdate = e.tick + 600;
-  if (e.season === 3 || (e.season === 2 && e.seasonT > 0.5)) return;
-  const w = e.world;
-  for (const a of g.absent) {
-    e.awayCount[k] = (e.awayCount[k] as number) - 1;
-    // Not all of them make it back.
-    const old = e.now - a.born > a.lifespan;
-    if (old || e.rng.chance(PASSAGE_LOSS)) {
-      e.deaths[k] = (e.deaths[k] as number) + 1;
-      const cause = old ? DIED_AGE : DIED_HUNGER;
-      e.deathsBy[k * CAUSES + cause] = (e.deathsBy[k * CAUSES + cause] as number) + 1;
-      a.alive = false;
-      bury(e, a);
-      continue;
-    }
-    a.slot = e.animals.length;
-    e.animals.push(a);
-    g.members.push(a);
-    e.count[k] = (e.count[k] as number) + 1;
-    a.x = clamp(g.hx + e.rng.range(-14, 14), 8, w.sx - 8);
-    a.z = w.sz - 8 - e.rng.range(0, 6);
-    a.cx = Math.floor(a.x);
-    a.cz = Math.floor(a.z);
-    a.y = airFloor(w, a.cx, a.cz) + 12 + e.rng.range(0, 6);
-    a.thought = e.now;
-    a.hunger = 0.35;
-    a.energy = 0.6;
-    e.hash.insert(a);
-    takeOff(e, a);
-    a.vz = -a.sp.fly;
-    a.why = WHY_SEASON;
-  }
-  g.absent.length = 0;
-  if (g.members.length === 0) {
-    closeGroup(e, g);
-    return;
-  }
-  transit(e, g, g.hx, g.hz, FM_PERCH);
-  g.nextUpdate = e.tick + 10;
 }

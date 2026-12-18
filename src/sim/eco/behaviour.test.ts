@@ -11,8 +11,12 @@ import { NO_ANIMALS, type Rig, makeRig, makeView, misplaced } from './testkit';
 import { type Animal, MODE_PADDLE } from './types';
 
 const WILD_ANIMS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'swim', 'fly', 'glide', 'dead', 'climb', 'descend', 'sit', 'work']);
-/** Poses only the bear has: lying with its head up, and a forepaw raised over the water when it fishes. */
-const BEAR_ANIMS = new Set(['sit', 'work']);
+/**
+ * Poses only some kinds have, and which kinds: lying with its head up (the bear), and 'work', a kind's own way of
+ * going about its food (a bear's forepaw raised over the water as it fishes, a goose stepping on with its bill in the
+ * grass). Any other kind given one of these is drawn standing still.
+ */
+const OWN_ANIMS: Record<string, readonly string[]> = { sit: ['bear'], work: ['bear', 'goose'] };
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
 });
@@ -62,7 +66,8 @@ describe('what the renderer is given', () => {
         if (v.id < 100000) problems.push(`id ${v.id} is in the village's range`);
         if (!(WILD_KINDS as readonly string[]).includes(v.kind)) problems.push(`#${v.id} has kind ${v.kind}`);
         if (!WILD_ANIMS.has(v.anim) || !(ANIM_STATES as readonly string[]).includes(v.anim)) problems.push(`${v.kind} has anim ${v.anim}`);
-        if (BEAR_ANIMS.has(v.anim) && v.kind !== 'bear') problems.push(`${v.kind} has the bear's anim ${v.anim}`);
+        const own = OWN_ANIMS[v.anim];
+        if (own && !own.includes(v.kind)) problems.push(`${v.kind} has anim ${v.anim}, which only ${own.join(' and ')} have`);
         if (!(v.scale > 0.3 && v.scale <= 1.07)) problems.push(`${v.kind} has scale ${v.scale}`);
         if (!(v.yaw >= -Math.PI - 1e-9 && v.yaw <= Math.PI + 1e-9)) problems.push(`${v.kind} has yaw ${v.yaw}`);
         if (!Number.isFinite(v.animTime) || v.held !== -1 || v.role !== 0 || v.bubble !== '') problems.push(`${v.kind} has odd fields`);
@@ -468,7 +473,7 @@ describe('keeping away from people', () => {
 
   it('wild animals keep out of an avoided area', () => {
     const area = { x: FIXTURE.meadow.x, z: FIXTURE.meadow.z, radius: 32 };
-    const rig = makeRig({ eco: { avoid: [area], populations: { songbird: 0, crow: 0, gull: 0, duck: 0, heron: 0, hawk: 0, owl: 0, fish: 0 }, immigration: false }, startDay: 1 });
+    const rig = makeRig({ eco: { avoid: [area], populations: { songbird: 0, crow: 0, gull: 0, duck: 0, heron: 0, hawk: 0, owl: 0, goose: 0, fish: 0 }, immigration: false }, startDay: 1 });
     const inside = (v: EntityView): boolean => Math.hypot(v.x - area.x, v.z - area.z) < area.radius - 0.75;
     expect(rig.living().filter(inside)).toEqual([]);
     const trespass: string[] = [];

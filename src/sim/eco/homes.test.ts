@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityView } from '../api';
 import { NO_ANIMALS, type Rig, makeRig } from './testkit';
-import type { Animal, Group } from './types';
+import { type Animal, type Group, MODE_FLY } from './types';
 
 const only = (populations: Record<string, number>): { eco: { populations: Record<string, number>; immigration: boolean } } => ({
   eco: { populations: { ...NO_ANIMALS, ...populations }, immigration: false },
@@ -122,13 +122,14 @@ describe('rafts of ducks', () => {
     expect(raft).toBeDefined();
     const full = raft as Group;
     // Grown ducks from the other rafts come over until this one is past its limit. (They are put at the head
-    // of the raft, so that the families are the last of it: the end a division takes from.)
+    // of the raft, so that the families are the last of it: the end a division takes from. Only ducks on the
+    // water: a raft does not divide while any of it is in the air, and one that tries waits two minutes.)
     const free = (m: Animal): boolean => m.mother === null && m.young === 0;
     for (const other of groups(rig, 'duck')) {
       if (other === full) continue;
       for (let i = other.members.length - 1; i >= 0 && full.members.length < full.sp.groupMax + 2; i--) {
         const m = other.members[i] as Animal;
-        if (!free(m) || other.members.length <= 2) continue;
+        if (!free(m) || other.members.length <= 2 || m.mode === MODE_FLY) continue;
         other.members.splice(i, 1);
         m.group = full;
         full.members.unshift(m);

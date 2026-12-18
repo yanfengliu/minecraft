@@ -397,6 +397,23 @@ const GULL_CATCH = 1.2;
  * the water offers for ducks. What it finds is not a block in the world, so it
  * is simply worth more or less with the season (`Species.supply`: winter is lean).
  */
+/**
+ * True when another of its group is within `d` of (x, z): sitting there, or on
+ * its way down to land there. Birds settling on the water look for a place of
+ * their own with it, as two of them once sat inside each other.
+ */
+export function crowded(a: Animal, x: number, z: number, d: number): boolean {
+  for (const m of a.group.members) {
+    if (m === a) continue;
+    const air = m.mode === MODE_FLY;
+    if (air && !m.landing) continue;
+    const dx = (air ? m.px : m.x) - x;
+    const dz = (air ? m.pz : m.z) - z;
+    if (dx * dx + dz * dz < d * d) return true;
+  }
+  return false;
+}
+
 export function forage(e: Eco, a: Animal, seconds: number): void {
   const sp = a.sp;
   const supply = sp.supply ? (sp.supply[e.season] as number) : 1;

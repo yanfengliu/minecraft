@@ -72,6 +72,7 @@ export const WHY_FLOCK = 14;
 export const WHY_SEASON = 15;
 export const WHY_WINTER = 16;
 export const WHY_FATTEN = 17;
+export const WHY_WATCH = 18;
 
 // --- how an animal died -----------------------------------------------------------
 export const DIED_AGE = 0;
@@ -336,6 +337,8 @@ export class Group {
   alarmZ = 0;
   /** Failed searches for food since the feeding ground was chosen. */
   misses = 0;
+  /** The way a flock of geese works across the field it grazes, in radians as a heading. */
+  drift = 0;
   /** How far from the warren its rabbits graze; grows as the grass nearby is eaten down. */
   range = 10;
   rangeDay = -1;

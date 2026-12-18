@@ -32,7 +32,7 @@ import { bury, isAdult, kill } from './population';
 import { thinkRaptor } from './raptors';
 import { type Populations, arrivals, seed } from './seeding';
 import {
-  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GT_BAND, GT_EYRIE, GT_FLOCK, GT_LAIR, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HAWK,
+  BEAR, BOAR, CROW, DEER, DUCK, FISH, FOX, GOOSE, GT_BAND, GT_EYRIE, GT_FLOCK, GT_LAIR, GT_PACK, GT_SCHOOL, GT_SOLO, GT_WARREN, GULL, HAWK,
   HERON, IBEX, KIND_COUNT, OWL, RABBIT, SONGBIRD, SQUIRREL, WILD_KINDS, WOLF, type WildKind, kindIndex,
 } from './species';
 import { Eco } from './state';
@@ -394,6 +394,7 @@ MIND[HERON] = thinkBird;
 MIND[HAWK] = thinkRaptor;
 MIND[OWL] = thinkRaptor;
 MIND[BEAR] = thinkBear;
+MIND[GOOSE] = thinkBird;
 
 function think(e: Eco, a: Animal): void {
   if (!a.alive) {

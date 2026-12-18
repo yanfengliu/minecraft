@@ -274,6 +274,42 @@ export function animalModel(kind: EntityKind, look: number, male = (look & 1) ==
       head(2.1, 0.6, 0.6, 1.1, 1.1, 5);
       return { parts, palette, height: leg + 12 };
     }
+    case 'goose': {
+      // A grey goose: grey-brown, the head and neck a shade darker, the back darker still and the belly pale, white under
+      // the tail, an orange bill and pink legs; the neck thick and held up, the wings long and broad with dark grey ends.
+      const palette = [
+        srgb(pick(['#8a8478', '#837c70', '#918a7d'], look, 1)), srgb('#6e6558'), srgb('#d6d0c2'), srgb('#f0eee8'), srgb('#e8894a'),
+        srgb('#e3a28e'), srgb('#5c5852'), srgb('#15120f'), srgb('#b8b4ac'), srgb('#766e62'),
+      ];
+      const leg = 2.6;
+      const parts: Part[] = [];
+      const body = part(5, 4.4, 9.4, 0, leg, 0, 0, 2.2, 0, 0, 'body');
+      parts.push(body);
+      // The pale belly, the darker back, the white under the tail.
+      onPart(parts, body, 4.6, 0.4, 7.6, 0, -2.15, 0.3, 2);
+      onPart(parts, body, 4.2, 0.4, 6.4, 0, 2.15, -0.8, 1);
+      onPart(parts, body, 3.4, 1.8, 1.2, 0, -0.9, -4.6, 3);
+      raptorWings(parts, [2.3, leg + 1.8, 2.6], [4.4, 3.4, 2.4], [3.4, 3.2, 2.6], 1, 8, 6);
+      parts.push(part(3.4, 0.7, 2.6, 0, leg + 3.4, -4.4, 0, 0, -1.2, 0, 'tail'));
+      parts.push(part(3.5, 0.75, 0.5, 0, leg + 3.4, -4.4, 0, 0, -2.5, 3, 'tail'));
+      for (const s of [-1, 1]) {
+        const ch = s < 0 ? 'legL' : 'legR';
+        parts.push(part(0.8, leg, 0.8, s * 1.1, leg, 0.4, 0, -leg / 2, 0, 5, ch));
+        // Webbed feet, wider than the leg and reaching forward.
+        parts.push(part(1.6, 0.35, 1.8, s * 1.1, leg, 0.4, 0, -leg + 0.17, 0.5, 5, ch));
+      }
+      // The neck turns at the shoulders, and the head at the top of the neck, hung on it.
+      const neck = part(1.9, 5.4, 1.9, 0, leg + 3.6, 3.6, 0, 2.5, 0.5, 9, 'neck');
+      parts.push(neck);
+      const head = (w: number, h: number, d: number, oy: number, oz: number, color: number): void => {
+        parts.push(part(w, h, d, 0, leg + 8.8, 4.1, 0, oy, oz, color, 'head', neck));
+      };
+      head(2.1, 2.1, 3, 0.6, 0.7, 9);
+      head(1.1, 0.9, 2, 0.35, 3, 4);
+      head(0.7, 0.5, 0.5, 0.45, 4.05, 3);
+      head(2.2, 0.5, 0.5, 1, 1.5, 7);
+      return { parts, palette, height: leg + 11 };
+    }
     case 'hawk': {
       // Brown above and pale below, barred across the breast, a hooked dark bill over a yellow cere, yellow legs,
       // and the wings broad and long, pale underneath with dark fingered tips: how one looks soaring overhead.

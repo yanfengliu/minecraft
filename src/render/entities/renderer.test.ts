@@ -291,6 +291,55 @@ describe('the creature renderer', () => {
     }
   });
 
+  it('folds a goose\'s wings along its sides when it is down, grazes with its bill at the grass, and flies with its neck out', () => {
+    const parts = animalModel('goose', 1).parts;
+    const wings = parts.map((p, i) => ({ p, i })).filter(({ p }) => p.channel === 'wingL' || p.channel === 'wingR');
+    expect(wings.length).toBe(12);
+    const body = parts.findIndex((p) => p.channel === 'body');
+    // The bill: the orange box hung on the neck, the one that reaches farthest forward.
+    const bill = parts.reduce((best, p, i) => (p.channel === 'head' && p.oz > (parts[best]?.oz ?? -Infinity) ? i : best), -1);
+    const span = (boxes: Box[]): number => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const { i } of wings) {
+        const b = boxes[i]!;
+        const half = [0, 1, 2].reduce((sum, c) => sum + Math.abs(b.rows[0]![c]!) / 2, 0);
+        lo = Math.min(lo, b.x - half);
+        hi = Math.max(hi, b.x + half);
+      }
+      return hi - lo;
+    };
+    const bodyWidth = parts[body]!.w / 16;
+    for (const anim of ['idle', 'eat', 'work', 'sleep', 'walk', 'swim'] as const) {
+      const boxes = animal('goose', 1, anim);
+      expect(span(boxes), anim).toBeLessThan(bodyWidth + 0.15);
+      for (const { i } of wings) expect(Math.abs(axis(boxes[i]!, 0)[2]), anim).toBeGreaterThan(0.85);
+      // Down the flanks, not standing up past the back like the sides of a box, as they first did: seen from above, the
+      // back is the top of the bird. (Grazing, the body is tipped forward and the wings with it.)
+      if (anim === 'eat' || anim === 'work') continue;
+      const back = 2 * boxes[body]!.y - boxes[body]!.low;
+      for (const { i } of wings) expect(2 * boxes[i]!.y - boxes[i]!.low, anim).toBeLessThan(back - 0.02);
+    }
+    // In the air the wings are spread wider than a metre and a quarter, the neck stretched out ahead and the bill level.
+    let widest = 0;
+    for (let t = 0; t < 1.2; t += 0.05) widest = Math.max(widest, span(animal('goose', 1, 'fly', t)));
+    expect(widest).toBeGreaterThan(1.25);
+    const idle = animal('goose', 1, 'idle');
+    const flying = animal('goose', 1, 'fly');
+    expect(flying[bill]!.z).toBeGreaterThan(idle[bill]!.z + 0.15);
+    expect(Math.abs(axis(flying[bill]!, 2)[1])).toBeLessThan(0.3);
+    // Standing, it holds its head high; grazing, its bill is down at the grass in front of it, and stays there through
+    // every step as it walks on to the next tuft.
+    expect(idle[bill]!.y - AT.y).toBeGreaterThan(0.6);
+    for (let t = 0; t < 1; t += 0.1) {
+      for (const anim of ['eat', 'work'] as const) {
+        const grazing = animal('goose', 1, anim, t);
+        expect(grazing[bill]!.low - AT.y, `${anim} at ${t.toFixed(1)}`).toBeLessThan(0.08);
+        expect(grazing[bill]!.z, `${anim} at ${t.toFixed(1)}`).toBeGreaterThan(idle[body]!.z + 0.3);
+      }
+    }
+  });
+
   it('draws a bear as itself, on its feet, with a forepaw raised to fish and its head up when it lies roused', () => {
     const parts = animalModel('bear', 1).parts;
     const body = parts.findIndex((p) => p.channel === 'body');
@@ -333,7 +382,7 @@ describe('the creature renderer', () => {
     // below their feet; a fish is always in water.)
     const grounded: Record<string, readonly AnimState[]> = {
       sheep: [], cow: [], deer: [], rabbit: [], fox: [], wolf: [], boar: [], squirrel: [], ibex: [], bear: ['sit', 'work'],
-      chicken: [], songbird: [], crow: [], gull: [], duck: [], heron: [],
+      chicken: [], songbird: [], crow: [], gull: [], duck: [], heron: [], goose: [],
     };
     for (const [kind, own] of Object.entries(grounded)) {
       for (const anim of ['idle', 'walk', 'run', 'eat', 'sleep', 'dead', ...own] as const) {

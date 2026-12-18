@@ -11,16 +11,17 @@ import { type Regime, Weather } from '../weather';
 import { createFixtureLandscape } from './fixture';
 import { type CensusRow, type EcoOptions, EcoSim } from './index';
 import type { Populations } from './seeding';
-import { FOOD_FLOWER, FOOD_GRASS } from './species';
+import { FOOD_FLOWER, FOOD_GRASS, WILD_KINDS } from './species';
 import { FOOD, countFloor } from './terrain';
 
 export const TICKS_PER_DAY = Math.round(DAY_SECONDS / SIM_DT);
 
-/** No animals at all: for tests of the plants alone, which then run very fast. */
-export const NO_ANIMALS: Populations = {
-  deer: 0, rabbit: 0, boar: 0, fox: 0, wolf: 0, songbird: 0, crow: 0, gull: 0, duck: 0, fish: 0, squirrel: 0, ibex: 0, heron: 0,
-  hawk: 0, owl: 0, bear: 0,
-};
+/**
+ * No animals at all: for tests of the plants alone, which then run very fast, and the base of every test that
+ * names the few kinds it wants. Made from the species table, so a kind added to it is left out here too: the
+ * tests that list kinds by hand each met the geese as a kind they had never heard of.
+ */
+export const NO_ANIMALS: Populations = Object.fromEntries(WILD_KINDS.map((kind) => [kind, 0]));
 
 /**
  * A number from the environment, for runs longer than the default. The source

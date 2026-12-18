@@ -67,9 +67,11 @@ export function ledgerPanel(game: GameHost, icons: Icons): Panel {
 }
 
 const UNCHANGED = new Set(['deer', 'fish', 'sheep', 'ibex']);
-const plural = (kind: string): string => (UNCHANGED.has(kind) ? kind : kind === 'wolf' ? 'wolves' : kind === 'fox' ? 'foxes' : `${kind}s`);
+const plural = (kind: string): string => (UNCHANGED.has(kind) ? kind : kind === 'wolf' ? 'wolves' : kind === 'fox' ? 'foxes' : kind === 'goose' ? 'geese' : `${kind}s`);
 /** The order the wildlife panel lists kinds in: grazers, hunters, birds, fish. A kind not named here comes last. */
-const WILD_ORDER = ['deer', 'ibex', 'boar', 'rabbit', 'squirrel', 'fox', 'wolf', 'bear', 'hawk', 'owl', 'songbird', 'crow', 'gull', 'duck', 'heron', 'fish'];
+const WILD_ORDER = ['deer', 'ibex', 'boar', 'rabbit', 'squirrel', 'fox', 'wolf', 'bear', 'hawk', 'owl', 'songbird', 'crow', 'gull', 'duck', 'goose', 'heron', 'fish'];
+/** Where the ones away for the season have gone: geese breed in the north, songbirds winter in the south. */
+const AWAY: Record<string, string> = { goose: 'away north for the summer' };
 const wildRank = (kind: string): number => (WILD_ORDER.indexOf(kind) + WILD_ORDER.length + 1) % (WILD_ORDER.length + 1);
 
 /** K: how many of each wild creature there are, how they have fared, and how the plants are doing. */
@@ -81,7 +83,7 @@ export function wildlifePanel(game: GameHost): Panel {
       const history = eco.history();
       const rows = eco.census().sort((a, b) => wildRank(a.kind) - wildRank(b.kind)).map((r) => {
         const series = history[r.kind] ?? [];
-        const away = r.away > 0 ? ` <small>(${r.away} away for the winter)</small>` : '';
+        const away = r.away > 0 ? ` <small>(${r.away} ${AWAY[r.kind] ?? 'away for the winter'})</small>` : '';
         return `<tr><td>${esc(plural(r.kind))}${away}</td><td class="num">${r.count}</td><td class="num">${r.cap}</td><td>${spark(series, 120, 22, true, '#3f6b3a')}</td>` +
           `<td class="num">${r.births || ''}</td><td class="num">${r.oldAge || ''}</td><td class="num">${r.starved || ''}</td><td class="num">${r.killed || ''}</td>` +
           `<td class="num">${r.hunted || ''}</td><td class="num">${r.arrived || ''}</td></tr>`;

@@ -2,35 +2,12 @@
 // has been doing it, the angle of each joint and how the whole body sits.
 
 import type { AnimState, EntityKind } from '../../sim/api';
-import type { Channel } from './models';
+import { type Pose, at as I } from './channels';
+import { goosePose } from './pose-shore';
 
-export const CHANNELS: readonly Channel[] = [
-  'none', 'body', 'head', 'neck', 'tail', 'armL', 'armR', 'legL', 'legR', 'legFL', 'legFR', 'legBL', 'legBR', 'wingL', 'wingR',
-];
-export const CHANNEL_INDEX = new Map<Channel, number>(CHANNELS.map((c, i) => [c, i]));
-
-export interface Pose {
-  /** Euler angles (x, y, z) per channel, in CHANNELS order. */
-  rot: Float32Array;
-  /**
-   * Whole-body adjustments: raise and slide forward, then tip back, roll over and turn (radians).
-   * `lift` and `shift` are in the model's own metres, those of a creature of scale 1, like the sizes
-   * of its boxes: whoever places the creature scales them with it, so that a child sits on a stool
-   * and lies on a bed as an adult does and not half a metre lower or further along.
-   */
-  lift: number;
-  shift: number;
-  pitch: number;
-  roll: number;
-  turn: number;
-}
-
-export function makePose(): Pose {
-  return { rot: new Float32Array(CHANNELS.length * 3), lift: 0, shift: 0, pitch: 0, roll: 0, turn: 0 };
-}
+export { CHANNELS, CHANNEL_INDEX, type Pose, makePose } from './channels';
 
 const BIRDS = new Set<EntityKind>(['songbird', 'crow', 'gull', 'duck', 'chicken', 'heron']);
-const I = (c: Channel): number => (CHANNEL_INDEX.get(c) as number) * 3;
 const HEAD = I('head');
 const NECK = I('neck');
 const TAIL = I('tail');
@@ -155,6 +132,11 @@ export function computePose(kind: EntityKind, anim: AnimState, t: number, seed: 
     r[TAIL + 1] = s(t * k + phase) * 0.7;
     out.turn = s(t * k + phase + 1.2) * 0.14;
     if (anim === 'dead') out.roll = Math.PI / 2;
+    return;
+  }
+
+  if (kind === 'goose') {
+    goosePose(anim, t, phase, legs, girth, out);
     return;
   }
 
