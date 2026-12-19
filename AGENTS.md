@@ -58,34 +58,20 @@ The designated coordinator reads `../fleet/docs/skills/coordinator.md` before pl
 
 ## Gates
 
-Toolchain: Node 24, pinned in `.nvmrc`. `npm run verify` runs every gate below in order and must pass on the tree you push; a commit on the way runs the fast checks that bear on it and says which heavy gates it skipped.
+Toolchain: Node 24 (`.nvmrc`). `npm run verify` runs `typecheck`, `lint`, `test`, `docs:check`, and `test:browser` (builds and drives Chromium on GPU; fails on software GL unless `ALLOW_SOFTWARE_GL=1`).
 
-- `npm run typecheck` — strict `tsc` over `src` (DOM types) and over the configs and browser tests (Node types).
-- `npm run lint` — ESLint with zero warnings allowed.
-- `npm test` — Vitest over `src/**/*.test.ts`: unit and property tests, and headless simulation soaks that run in-game weeks.
-- `npm run docs:check` — Markdown links resolve, the fleet doc shape holds, every queued lesson names its gate, no file breaks the size limits.
-- `npm run test:browser` — builds, serves the production build and drives it in Chromium on the GPU. It fails on a software renderer unless `ALLOW_SOFTWARE_GL=1` says the host has none.
-
-Visual work is not done until the rendered frame has been looked at. `npm run dev` serves the game on port 5317; `window.__tidewick` is the debug interface (teleport, set the time and weather, read metrics) that the browser gate and inspection both use. `node scripts/capture.mjs <spec.json>` saves full-resolution frames from a headless browser on the GPU to `output/captures/`; use it rather than a desktop browser pane, whose screenshots crop when the pane is hidden.
-
-A browser test that steps the game by hand owns its clock: `boot()` in the smoke spec stops the game's own loop first. One that edits the world and then reads pixels must yield until the mesh pool is empty, because the workers' answers do not arrive inside one synchronous `page.evaluate`. Timing budgets in unit tests are judged on the best of several runs: the suite runs many files at once and other sessions share the machine.
+`window.__tidewick` is the debug interface used by browser tests and `node scripts/capture.mjs <spec.json>` (writes to ignored `output/captures/`). Browser tests stepping by hand must stop the game loop first (`boot()` in the smoke spec) and wait for the mesh pool to drain after world edits before reading pixels. Judge unit-test timing budgets on the best of several runs.
 
 ## Invariants & boundaries
 
-- Layering, lowest first: `src/core`, `src/world`, `src/sim`, `src/physics`, `src/mesh`, then `src/render`, `src/player`, `src/ui`, then `src/life.ts` and `src/game.ts`. A layer imports only from layers before it, types included; `npm run lint` fails on anything else. The first five are headless: no DOM and no renderer imports, because they run in workers and in Node tests.
-- Simulation is deterministic: a forked `Rng`, fixed steps of `SIM_DT`, and no `Math.random()`, `Date.now()` or `performance.now()` in `src/world`, `src/sim` or `src/physics`.
-- Contracts between world, simulations and renderer live in `src/sim/api.ts`. The village plan and its validator are defined one layer down, in `src/world/plan.ts`, because generation produces the plan; `api.ts` re-exports them. A `VillagePlan` from world generation or any test fixture must pass `validateVillagePlan`, and `generateIsland` throws if the village it built does not. Coin in the village is conserved exactly: between villagers every balance changes through `Economy.pay`, and the only coin that enters or leaves is the player's, through `VillageSim.buy` and `sell`.
-- No screen-space pass reads the G-buffer normal as the surface normal: it carries each tile's painted relief. Take the face from the code the geometry pass records for it (`FACE_CODE`), as the lighting pass does, or rebuild it from depth, as ambient occlusion does; from depth it is only good near the camera.
-- Block state ids are positional in the `B` table of `src/world/blocks.ts`, and tile order in `src/world/tiles.ts` is the GPU texture-array layer order. Append rather than reorder; once save files exist the id order becomes a persistent format.
-- One block is one metre, units are SI, and one gravity (9.81 m/s²) applies to the player and every body.
-- Walkability has one definition, `standHeight` in `src/world/walk.ts`; generation, pathfinding and animation all use it.
-- Raw output (captures, traces, logs) goes in `output/` or `tmp/`, both ignored.
+- Layer ordering, headless DOM isolation (`window`/`document` in `core`/`world`/`sim`/`physics`/`mesh`), and simulation determinism (no `Math.random`/`Date.now`/`performance.now` in `world`/`sim`/`physics`; use forked `Rng` and fixed `SIM_DT`) are enforced by `eslint.config.js` (`npm run lint`).
+- Contracts between world, simulations and renderer live in `src/sim/api.ts`; `VillagePlan` and `validateVillagePlan` live in `src/world/plan.ts` (re-exported by `api.ts`). Coin is conserved exactly: villager transfers go through `Economy.pay`, and only `VillageSim.buy`/`sell` cross the player boundary.
+- No screen-space pass reads the G-buffer normal as the surface normal (it carries painted tile relief); use `FACE_CODE` or rebuild from depth near the camera.
+- Block state ids in `src/world/blocks.ts` (`B`) and tile order in `src/world/tiles.ts` are positional (GPU texture-array layer order); append rather than reorder.
+- One block is one metre (SI units, gravity 9.81 m/s²). Walkability has one definition: `standHeight` in `src/world/walk.ts`.
+- Raw output (captures, traces, logs) stays in ignored `output/` or `tmp/`.
 
 ## Conventions
 
-- Keep files under about 500 lines; split by responsibility before a file grows past that.
-- Tests sit beside the code as `*.test.ts`. A simulation ships with a headless soak test of its own invariants.
-- Shaders are template strings in `src/render/shaders/`.
-- Comments say why, or state a contract; they do not narrate the code.
-- Ports are fixed: dev server 5317, built preview and browser gate 4317.
+- Keep files under about 500 lines; place unit/soak tests beside code as `*.test.ts` and shaders as template strings in `src/render/shaders/`.
 - Keep `README.md` truthful about what is implemented and [docs/design/spec.md](docs/design/spec.md) aligned with the contracts.

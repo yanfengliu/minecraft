@@ -37,4 +37,27 @@ export default defineConfig([
     },
   },
   ...layering,
+  {
+    files: ['src/{core,world,sim,physics,mesh}/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'window', message: 'Headless layers (core/world/sim/physics/mesh) must not access DOM globals.' },
+        { name: 'document', message: 'Headless layers (core/world/sim/physics/mesh) must not access DOM globals.' },
+      ],
+    },
+  },
+  {
+    files: ['src/{world,sim,physics}/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: 'Simulation layers must be deterministic; use a forked Rng instead of Math.random().' },
+        { object: 'Date', property: 'now', message: 'Simulation layers must be deterministic; do not read wall-clock Date.now().' },
+        { object: 'performance', property: 'now', message: 'Simulation layers must be deterministic; inject a clock callback instead of calling performance.now().' },
+      ],
+    },
+  },
 ]);
