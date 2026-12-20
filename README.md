@@ -40,7 +40,7 @@ To look at the game without a window, `node scripts/capture.mjs <spec.json>` dri
 
 ## Where things are
 
-- [docs/design/spec.md](docs/design/spec.md) — the design, with a section map and the dated decisions.
+- [docs/design/spec.md](docs/design/spec.md) — product scope and dated architectural decisions.
 - [AGENTS.md](AGENTS.md) — gates, invariants and conventions for anyone (or any agent) changing the code.
 - `src/core`, `src/world`, `src/sim`, `src/physics` — headless: math, voxels, the village (`sim/village`, `sim/nav`), the wildlife (`sim/eco`), and physics. They run in Node tests and in workers.
 - `src/render`, `src/player`, `src/ui` — what the player sees and touches.
